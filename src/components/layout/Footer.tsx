@@ -21,8 +21,8 @@ const customerLinks = [
   { label: 'My Account', href: '/account' },
   { label: 'Order History', href: '/account/orders' },
   { label: 'Track Order', href: '/account/orders' },
-  { label: 'Returns & Refunds', href: '/#support' },
-  { label: 'Contact Support', href: '/#support' },
+  { label: 'Returns & Refunds', href: '/account/support' },
+  { label: 'Contact Support', href: '/account/support' },
 ]
 
 export function Footer() {
@@ -107,7 +107,9 @@ export function Footer() {
               </li>
               <li className="flex items-center gap-3">
                 <Phone className="h-5 w-5 text-gray-500 shrink-0" />
-                <span>+91 90000 00000</span>
+                <Link href="/account/support" className="hover:text-white transition-colors">
+                  Customer Support Desk
+                </Link>
               </li>
               <li className="flex items-center gap-3">
                 <Mail className="h-5 w-5 text-gray-500 shrink-0" />

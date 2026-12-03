@@ -86,7 +86,8 @@ export function CartDrawer({ open, onClose }: CartDrawerProps) {
                         <span className="text-center text-sm font-semibold text-foreground">{quantity}</span>
                         <button
                           onClick={() => updateQuantity(product.id, quantity + 1)}
-                          className="flex h-6 w-6 items-center justify-center rounded-full hover:bg-white hover:shadow-sm text-muted-foreground hover:text-foreground transition-all duration-200 shrink-0"
+                          disabled={product.stock !== undefined && quantity >= product.stock}
+                          className="flex h-7 w-7 items-center justify-center rounded-full hover:bg-white hover:shadow-sm text-muted-foreground hover:text-foreground disabled:opacity-40 transition-all duration-200 shrink-0"
                           aria-label="Increase quantity"
                         >
                           <Plus className="h-3 w-3" />

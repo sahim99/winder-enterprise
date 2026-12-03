@@ -31,7 +31,7 @@ export function CategoryFilter({ categories }: CategoryFilterProps) {
         onClick={() => setCategory(null)}
         className={cn(
           'rounded-full border px-4 py-1.5 text-sm transition-colors',
-          !active ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-700 hover:border-gray-400'
+          !active ? 'bg-foreground text-background border-foreground' : 'bg-card text-muted-foreground hover:text-foreground hover:border-foreground/40'
         )}
       >
         All
@@ -42,7 +42,7 @@ export function CategoryFilter({ categories }: CategoryFilterProps) {
           onClick={() => setCategory(cat.slug)}
           className={cn(
             'rounded-full border px-4 py-1.5 text-sm transition-colors',
-            active === cat.slug ? 'bg-gray-900 text-white border-gray-900' : 'bg-white text-gray-700 hover:border-gray-400'
+            active === cat.slug ? 'bg-foreground text-background border-foreground' : 'bg-card text-muted-foreground hover:text-foreground hover:border-foreground/40'
           )}
         >
           {cat.name}

@@ -48,9 +48,9 @@ export default function OffersPage() {
           <span className="inline-flex items-center gap-1.5 text-xs font-semibold bg-primary/10 text-primary px-3 py-1 rounded-full uppercase tracking-wider">
             <Sparkles className="h-3.5 w-3.5" /> Exclusive Discounts
           </span>
-          <h1 className="text-4xl font-extrabold text-gray-900 tracking-tight">Active Offers & Promo Codes</h1>
-          <p className="text-sm text-gray-500 leading-relaxed">
-            Copy active promotional codes to apply during checkout. COD and premium delivery available across West Bengal.
+          <h1 className="text-3xl sm:text-4xl font-extrabold text-foreground tracking-tight">Active Offers & Promo Codes</h1>
+          <p className="text-sm text-muted-foreground leading-relaxed">
+            Browse active showroom deals. Cash on delivery and GST Tax Invoice included across West Bengal.
           </p>
         </div>
 
@@ -61,7 +61,7 @@ export default function OffersPage() {
             return (
               <div 
                 key={deal.code} 
-                className="bg-white rounded-3xl border border-border/50 shadow-sm overflow-hidden flex flex-col justify-between hover:shadow-md transition-shadow"
+                className="bg-card rounded-3xl border border-border/50 shadow-sm overflow-hidden flex flex-col justify-between hover:shadow-md transition-shadow"
               >
                 <div className={`p-6 bg-gradient-to-r ${deal.color} text-white space-y-4`}>
                   <div className="flex justify-between items-start">
@@ -78,8 +78,8 @@ export default function OffersPage() {
 
                 <div className="p-6 flex-1 flex flex-col justify-between gap-6">
                   <div className="space-y-2">
-                    <h4 className="font-bold text-gray-900 leading-snug">{deal.title}</h4>
-                    <p className="text-xs text-gray-500 leading-relaxed">{deal.description}</p>
+                    <h4 className="font-bold text-foreground leading-snug">{deal.title}</h4>
+                    <p className="text-xs text-muted-foreground leading-relaxed">{deal.description}</p>
                   </div>
 
                   <div className="space-y-4 pt-4 border-t mt-auto">

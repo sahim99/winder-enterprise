@@ -16,7 +16,8 @@ import {
   Menu, 
   X,
   Store,
-  MessageCircle
+  MessageCircle,
+  Receipt
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { ThemeToggle } from '@/components/ThemeToggle'
@@ -28,6 +29,7 @@ const navItems = [
   { label: 'Bulk Uploader', href: '/admin/products/bulk', icon: Upload },
   { label: 'Orders', href: '/admin/orders', icon: ShoppingBag },
   { label: 'Billing & Invoices', href: '/admin/billing', icon: CreditCard },
+  { label: 'GST & Tax', href: '/admin/gst', icon: Receipt },
   { label: 'Customers', href: '/admin/customers', icon: Users },
   { label: 'Support Tickets', href: '/admin/tickets', icon: MessageSquare },
 ]

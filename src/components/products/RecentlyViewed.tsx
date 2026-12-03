@@ -43,7 +43,7 @@ export function RecentlyViewed() {
           <Link 
             key={item.slug} 
             href={`/products/${item.slug}`}
-            className="group flex flex-col rounded-2xl bg-white border border-border/50 overflow-hidden hover:shadow-lg transition-all duration-300 hover:-translate-y-1"
+            className="group flex flex-col rounded-2xl bg-card border border-border/50 overflow-hidden hover:shadow-lg transition-all duration-300 hover:-translate-y-1"
           >
             <div className="relative aspect-[4/5] bg-muted/20 w-full overflow-hidden">
               {item.imageUrl ? (

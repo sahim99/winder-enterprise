@@ -3,19 +3,27 @@
 import React, { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { Home, Compass, Sparkles, Heart, User, ShoppingBag } from 'lucide-react'
+import { Home, Compass, Heart, ShoppingBag } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useAuth } from '@/providers/AuthProvider'
 import { useCartStore } from '@/store/cart'
+import { useUiStore } from '@/store/ui'
 
 export function MobileBottomNav() {
   const pathname = usePathname()
   const [visible, setVisible] = useState(true)
+  const setBottomNavVisible = useUiStore(s => s.setBottomNavVisible)
   const { user } = useAuth()
   const isLoggedIn = !!user
   const [mounted, setMounted] = useState(false)
   const hideTimerRef = useRef<NodeJS.Timeout | null>(null)
   const totalItems = useCartStore(s => s.totalItems())
+
+  const isHiddenRoute = pathname?.startsWith('/admin') || pathname === '/login' || pathname === '/register'
+
+  useEffect(() => {
+    setBottomNavVisible(isHiddenRoute ? false : visible)
+  }, [visible, isHiddenRoute, setBottomNavVisible])
 
   useEffect(() => {
     setTimeout(() => setMounted(true), 0)
@@ -54,15 +62,14 @@ export function MobileBottomNav() {
     hideTimerRef.current = setTimeout(() => setVisible(false), 2500)
   }
 
-  const navItems = [
+  const navItems: Array<{ label: string; href: string; icon: typeof Home; highlight?: boolean }> = [
     { label: 'Home', href: '/', icon: Home },
     { label: 'Products', href: '/products', icon: Compass },
-    { label: '3D Room', href: '/showroom', icon: Sparkles, highlight: true },
     { label: 'Wishlist', href: '/account/wishlist', icon: Heart },
   ]
 
   // Hide on admin routes and auth pages
-  if (pathname?.startsWith('/admin') || pathname === '/login' || pathname === '/register') {
+  if (isHiddenRoute) {
     return null
   }
 

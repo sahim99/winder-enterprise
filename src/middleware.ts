@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
+import { ADMIN_COOKIE_NAME, verifyAdminSessionToken } from '@/lib/admin-auth'
 
 export async function middleware(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
@@ -54,8 +55,9 @@ export async function middleware(request: NextRequest) {
     if (path === '/admin/login') {
       return supabaseResponse
     }
-    const adminToken = request.cookies.get('admin_token')?.value
-    if (adminToken !== process.env.ADMIN_PASSWORD) {
+    const adminToken = request.cookies.get(ADMIN_COOKIE_NAME)?.value
+    const isAdminValid = await verifyAdminSessionToken(adminToken)
+    if (!isAdminValid) {
       return NextResponse.redirect(new URL('/admin/login', request.url))
     }
   }

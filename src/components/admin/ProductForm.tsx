@@ -21,6 +21,10 @@ const productSchema = z.object({
   stock: z.coerce.number().int().min(0, 'Stock cannot be negative'),
   category_id: z.string().uuid('Select a category'),
   is_published: z.boolean(),
+  hsn_code: z.string().max(16).nullable().optional().transform((v) => (v ?? '').trim() || '9403'),
+  gst_rate: z.coerce.number().min(0).max(28).default(18),
+  unit: z.string().max(10).optional().default('PCS'),
+  cost_price: z.union([z.coerce.number().min(0), z.literal('')]).nullable().optional().transform((v) => (v === '' || v === undefined || v === null ? null : Number(v))),
 })
 
 type ProductFormData = z.infer<typeof productSchema>
@@ -32,7 +36,12 @@ interface Category {
 
 interface ProductFormProps {
   categories: Category[]
-  initialData?: Partial<ProductFormData> & { id?: string; images?: string[] }
+  initialData?: Partial<Omit<ProductFormData, 'hsn_code' | 'cost_price'>> & {
+    id?: string
+    images?: string[]
+    hsn_code?: string | null
+    cost_price?: number | null
+  }
   mode: 'new' | 'edit'
 }
 
@@ -53,6 +62,10 @@ export function ProductForm({ categories, initialData, mode }: ProductFormProps)
       stock: initialData?.stock ?? 0,
       category_id: initialData?.category_id ?? '',
       is_published: initialData?.is_published ?? false,
+      hsn_code: initialData?.hsn_code ?? '9403',
+      gst_rate: initialData?.gst_rate ?? 18,
+      unit: initialData?.unit ?? 'PCS',
+      cost_price: initialData?.cost_price ?? '',
     },
   })
 
@@ -148,6 +161,35 @@ export function ProductForm({ categories, initialData, mode }: ProductFormProps)
           <Label htmlFor="stock">Stock quantity</Label>
           <Input id="stock" type="number" {...register('stock')} placeholder="0" />
           {errors.stock && <p className="text-xs text-red-600">{errors.stock.message}</p>}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div className="space-y-1">
+          <Label htmlFor="hsn_code">HSN Code</Label>
+          <Input id="hsn_code" {...register('hsn_code')} placeholder="9403" className="font-mono" />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="gst_rate">GST Rate (%)</Label>
+          <select
+            id="gst_rate"
+            {...register('gst_rate')}
+            className="w-full h-10 rounded-md border border-input bg-background px-3 text-sm"
+          >
+            <option value={0}>0% (Exempt)</option>
+            <option value={5}>5%</option>
+            <option value={12}>12%</option>
+            <option value={18}>18%</option>
+            <option value={28}>28%</option>
+          </select>
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="unit">Unit</Label>
+          <Input id="unit" {...register('unit')} placeholder="PCS" />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="cost_price">Cost Price (₹)</Label>
+          <Input id="cost_price" type="number" step="0.01" {...register('cost_price')} placeholder="Optional" />
         </div>
       </div>
 

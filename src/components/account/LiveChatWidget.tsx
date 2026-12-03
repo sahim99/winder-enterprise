@@ -64,11 +64,12 @@ export function LiveChatWidget({ profile, userId }: { profile: Profile | null, u
     }
   }, [isOpen, phone])
 
-  // Poll for messages whether open or closed so we can show the unread badge
+  // Fetch once on mount and poll only while chat drawer is open
   useEffect(() => {
     if (phone && userId) {
       setTimeout(() => fetchMessages(isOpen), 0)
-      const interval = setInterval(() => fetchMessages(isOpen), 5000)
+      if (!isOpen) return
+      const interval = setInterval(() => fetchMessages(true), 12000)
       return () => clearInterval(interval)
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -36,10 +36,10 @@ export function PromoBanner() {
   return (
     <div 
       onClick={handleCopy}
-      className="bg-primary hover:bg-primary/95 text-primary-foreground text-center py-2.5 px-4 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors duration-300 relative select-none"
+      className="bg-primary hover:bg-primary/95 text-primary-foreground text-center py-2 px-4 pr-10 text-[11px] sm:text-xs font-semibold flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 cursor-pointer transition-colors duration-300 relative select-none"
     >
-      <span className="flex items-center gap-1.5 animate-pulse">
-        🎉 Monsoon Celebration Offer: Flat 10% off on all Solid Teak furniture!
+      <span className="flex items-center gap-1.5">
+        🎉 Monsoon Offer: Flat 10% off Solid Teak!
       </span>
       <span className="inline-flex items-center gap-1 bg-white/20 hover:bg-white/30 px-2 py-0.5 rounded transition-all text-[10px] uppercase font-mono tracking-wider font-bold">
         Code: WINDER10

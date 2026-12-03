@@ -50,9 +50,6 @@ export default function RegisterPage() {
       return
     }
 
-    // Call mark-developer after registration
-    await fetch('/api/auth/mark-developer', { method: 'POST' })
-
     window.location.assign('/')
   }
 

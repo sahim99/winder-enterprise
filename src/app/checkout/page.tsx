@@ -13,8 +13,14 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { useCartStore } from '@/store/cart'
-import { formatPrice } from '@/lib/utils'
+import { useUiStore } from '@/store/ui'
+import { cn, formatPrice } from '@/lib/utils'
 import { createClient } from '@/lib/supabase/client'
+import {
+  calculateOrderGstTotals,
+  getStateFromGstin,
+  validateGstin,
+} from '@/lib/gst-engine'
 
 const checkoutSchema = z.object({
   customer_name: z.string().min(2, 'Name must be at least 2 characters'),
@@ -23,6 +29,12 @@ const checkoutSchema = z.object({
   pin_code: z.string().regex(/^\d{6}$/, 'Enter a valid 6-digit PIN code'),
   city: z.string().min(2, 'City is required'),
   state: z.string().min(2, 'State is required'),
+  customer_gstin: z
+    .string()
+    .optional()
+    .refine((val) => !val || val.trim() === '' || validateGstin(val), {
+      message: 'Enter a valid 15-character GSTIN (e.g. 19ABCDE1234F1Z5)',
+    }),
 })
 
 type CheckoutForm = z.infer<typeof checkoutSchema>
@@ -30,14 +42,59 @@ type CheckoutForm = z.infer<typeof checkoutSchema>
 export default function CheckoutPage() {
   const router = useRouter()
   const { items, totalPrice, clearCart, updateQuantity, removeItem } = useCartStore()
+  const bottomNavVisible = useUiStore(s => s.bottomNavVisible)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [authChecked, setAuthChecked] = useState(false)
-
-  const { register, handleSubmit, formState: { errors }, reset } = useForm<CheckoutForm>({
-    resolver: zodResolver(checkoutSchema),
-    defaultValues: { state: 'West Bengal' },
+  const [showGstin, setShowGstin] = useState(false)
+  const [shopConfig, setShopConfig] = useState<{ state: string; tax_inclusive: boolean }>({
+    state: 'West Bengal',
+    tax_inclusive: true,
   })
+
+  const { register, handleSubmit, formState: { errors }, reset, watch, setValue } = useForm<CheckoutForm>({
+    resolver: zodResolver(checkoutSchema),
+    defaultValues: { state: 'West Bengal', customer_gstin: '' },
+  })
+
+  const watchedState = watch('state')
+  const watchedGstin = watch('customer_gstin')
+
+  useEffect(() => {
+    fetch('/api/shop-info')
+      .then((r) => r.json())
+      .then((res) => {
+        if (res?.data) {
+          setShopConfig({
+            state: res.data.state || 'West Bengal',
+            tax_inclusive: res.data.tax_inclusive ?? true,
+          })
+        }
+      })
+      .catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    if (watchedGstin && validateGstin(watchedGstin)) {
+      const detected = getStateFromGstin(watchedGstin)
+      if (detected) {
+        setValue('state', detected.name, { shouldValidate: true })
+      }
+    }
+  }, [watchedGstin, setValue])
+
+  const isInterstate =
+    (watchedState || 'West Bengal').trim().toLowerCase() !== shopConfig.state.trim().toLowerCase()
+
+  const gstPreview = calculateOrderGstTotals(
+    items.map(({ product, quantity }) => ({
+      unitPrice: product.price,
+      quantity,
+      gstRate: product.gst_rate ?? 18,
+      isInterstate,
+      taxInclusive: shopConfig.tax_inclusive,
+    }))
+  )
 
   useEffect(() => {
     const supabase = createClient()
@@ -95,6 +152,7 @@ export default function CheckoutPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...data,
+          customer_gstin: showGstin ? data.customer_gstin?.trim().toUpperCase() || null : null,
           items: items.map(({ product, quantity }) => ({
             product_id: product.id,
             name: product.name,
@@ -102,7 +160,7 @@ export default function CheckoutPage() {
             quantity,
             image: product.images[0] ?? '',
           })),
-          total: totalPrice(),
+          total: gstPreview.grandTotal,
         }),
       })
       const result = await res.json()
@@ -116,7 +174,7 @@ export default function CheckoutPage() {
   }
 
   return (
-    <div className="bg-muted/10 min-h-screen pt-10 pb-32 lg:pb-20">
+    <div className="bg-muted/10 min-h-screen pt-10 pb-48 lg:pb-20">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8">
         <h1 className="text-3xl font-bold tracking-tight text-foreground mb-10">Checkout</h1>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start flex-col-reverse lg:flex-row">
@@ -131,37 +189,68 @@ export default function CheckoutPage() {
                   <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-primary-foreground font-bold text-sm">1</div>
                   <h2 className="text-xl font-semibold text-foreground">Delivery details</h2>
                 </div>
-                <div className="space-y-1">
-                  <Label htmlFor="customer_name">Full name</Label>
-                  <Input id="customer_name" {...register('customer_name')} placeholder="Your full name" />
-                  {errors.customer_name && <p className="text-xs text-red-600">{errors.customer_name.message}</p>}
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="phone">Mobile number</Label>
-                  <Input id="phone" {...register('phone')} placeholder="10-digit number" maxLength={10} />
-                  {errors.phone && <p className="text-xs text-red-600">{errors.phone.message}</p>}
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="address">Full address</Label>
-                  <Input id="address" {...register('address')} placeholder="House no., street, landmark" />
-                  {errors.address && <p className="text-xs text-red-600">{errors.address.message}</p>}
-                </div>
-                <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-4">
                   <div className="space-y-1">
-                    <Label htmlFor="pin_code">PIN code</Label>
-                    <Input id="pin_code" {...register('pin_code')} placeholder="6-digit PIN" maxLength={6} />
-                    {errors.pin_code && <p className="text-xs text-red-600">{errors.pin_code.message}</p>}
+                    <Label htmlFor="customer_name">Full name</Label>
+                    <Input id="customer_name" {...register('customer_name')} placeholder="Your full name" />
+                    {errors.customer_name && <p className="text-xs text-red-600">{errors.customer_name.message}</p>}
                   </div>
                   <div className="space-y-1">
-                    <Label htmlFor="city">City</Label>
-                    <Input id="city" {...register('city')} placeholder="City" />
-                    {errors.city && <p className="text-xs text-red-600">{errors.city.message}</p>}
+                    <Label htmlFor="phone">Mobile number</Label>
+                    <Input id="phone" type="tel" inputMode="numeric" {...register('phone')} placeholder="10-digit number" maxLength={10} />
+                    {errors.phone && <p className="text-xs text-red-600">{errors.phone.message}</p>}
                   </div>
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="state">State</Label>
-                  <Input id="state" {...register('state')} placeholder="State" />
-                  {errors.state && <p className="text-xs text-red-600">{errors.state.message}</p>}
+                  <div className="space-y-1">
+                    <Label htmlFor="address">Full address</Label>
+                    <Input id="address" {...register('address')} placeholder="House no., street, landmark" />
+                    {errors.address && <p className="text-xs text-red-600">{errors.address.message}</p>}
+                  </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-1">
+                      <Label htmlFor="pin_code">PIN code</Label>
+                      <Input id="pin_code" inputMode="numeric" {...register('pin_code')} placeholder="6-digit PIN" maxLength={6} />
+                      {errors.pin_code && <p className="text-xs text-red-600">{errors.pin_code.message}</p>}
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="city">City</Label>
+                      <Input id="city" {...register('city')} placeholder="City" />
+                      {errors.city && <p className="text-xs text-red-600">{errors.city.message}</p>}
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="state">State</Label>
+                    <Input id="state" {...register('state')} placeholder="State" />
+                    {errors.state && <p className="text-xs text-red-600">{errors.state.message}</p>}
+                  </div>
+                  <div className="pt-2 border-t border-border/40">
+                    <label className="flex items-center gap-2 text-sm font-medium text-foreground cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={showGstin}
+                        onChange={(e) => {
+                          setShowGstin(e.target.checked)
+                          if (!e.target.checked) setValue('customer_gstin', '')
+                        }}
+                        className="h-4 w-4 rounded border-border text-primary"
+                      />
+                      Need a Business GST Invoice? (Optional)
+                    </label>
+                    {showGstin && (
+                      <div className="space-y-1 mt-3">
+                        <Label htmlFor="customer_gstin">Buyer GSTIN (15 characters)</Label>
+                        <Input
+                          id="customer_gstin"
+                          {...register('customer_gstin')}
+                          placeholder="e.g. 19ABCDE1234F1Z5"
+                          maxLength={15}
+                          className="uppercase font-mono"
+                        />
+                        {errors.customer_gstin && (
+                          <p className="text-xs text-red-600">{errors.customer_gstin.message}</p>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
 
@@ -248,10 +337,40 @@ export default function CheckoutPage() {
                     </div>
                   </div>
                 ))}
-                <Separator className="my-6" />
+                <Separator className="my-4" />
+                <div className="space-y-1.5 text-xs text-muted-foreground">
+                  <div className="flex justify-between">
+                    <span>Taxable Value</span>
+                    <span>{formatPrice(gstPreview.taxableTotal)}</span>
+                  </div>
+                  {isInterstate ? (
+                    <div className="flex justify-between">
+                      <span>IGST</span>
+                      <span>{formatPrice(gstPreview.igstTotal)}</span>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex justify-between">
+                        <span>CGST</span>
+                        <span>{formatPrice(gstPreview.cgstTotal)}</span>
+                      </div>
+                      <div className="flex justify-between">
+                        <span>SGST</span>
+                        <span>{formatPrice(gstPreview.sgstTotal)}</span>
+                      </div>
+                    </>
+                  )}
+                  {gstPreview.roundOff !== 0 && (
+                    <div className="flex justify-between">
+                      <span>Round Off</span>
+                      <span>{gstPreview.roundOff > 0 ? '+' : ''}₹{gstPreview.roundOff.toFixed(2)}</span>
+                    </div>
+                  )}
+                </div>
+                <Separator className="my-4" />
                 <div className="flex justify-between items-center font-bold text-foreground">
                   <span className="text-lg">Total</span>
-                  <span className="text-2xl text-primary">{formatPrice(totalPrice())}</span>
+                  <span className="text-2xl text-primary">{formatPrice(gstPreview.grandTotal)}</span>
                 </div>
               </div>
             </div>
@@ -261,12 +380,19 @@ export default function CheckoutPage() {
       </div>
       
       {/* Mobile Sticky Bottom Action Bar */}
-      <div className="lg:hidden fixed bottom-0 left-0 right-0 bg-background border-t border-border/50 p-4 shadow-[0_-8px_30px_rgb(0,0,0,0.08)] z-50 flex items-center justify-between gap-4">
+      <div
+        className={cn(
+          "lg:hidden fixed z-40 bg-background/95 backdrop-blur-xl border border-border/60 p-4 flex items-center justify-between gap-4 transition-all duration-500 ease-out",
+          bottomNavVisible
+            ? "bottom-24 left-3 right-3 rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.16)]"
+            : "bottom-0 left-0 right-0 rounded-none border-x-0 border-b-0 shadow-[0_-8px_30px_rgb(0,0,0,0.08)]"
+        )}
+      >
         <div>
-          <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Total</p>
-          <p className="text-xl font-bold text-primary">{formatPrice(totalPrice())}</p>
+          <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Total (incl. GST)</p>
+          <p className="text-xl font-bold text-primary">{formatPrice(gstPreview.grandTotal)}</p>
         </div>
-        <Button type="submit" form="checkout-form" size="lg" className="flex-1 h-14 rounded-full font-bold text-lg shadow-md" disabled={loading}>
+        <Button type="submit" form="checkout-form" size="lg" className="flex-1 h-12 rounded-full font-bold text-base shadow-md" disabled={loading}>
           {loading ? 'Processing…' : 'Confirm Order'}
         </Button>
       </div>

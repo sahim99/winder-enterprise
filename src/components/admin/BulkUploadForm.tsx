@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Upload, X, Loader2, ArrowLeft, CheckCircle2 } from 'lucide-react'
+import { Upload, X, Loader2, ArrowLeft, CheckCircle2, FileText, Images } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -9,10 +9,12 @@ import { Textarea } from '@/components/ui/textarea'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from 'sonner'
 import Link from 'next/link'
+import { PdfCatalogUploader } from './PdfCatalogUploader'
 
 interface Category {
   id: string
   name: string
+  slug?: string
 }
 
 interface BulkUploadFormProps {
@@ -20,11 +22,14 @@ interface BulkUploadFormProps {
 }
 
 export function BulkUploadForm({ categories }: BulkUploadFormProps) {
+  const [mode, setMode] = useState<'pdf' | 'photos'>('pdf')
   const [categoryId, setCategoryId] = useState('')
   const [baseName, setBaseName] = useState('')
   const [baseDescription, setBaseDescription] = useState('')
   const [price, setPrice] = useState(0)
   const [stock, setStock] = useState(1)
+  const [hsnCode, setHsnCode] = useState('9403')
+  const [gstRate, setGstRate] = useState(18)
   const [isPublished, setIsPublished] = useState(true)
   
   const [files, setFiles] = useState<File[]>([])
@@ -117,6 +122,8 @@ export function BulkUploadForm({ categories }: BulkUploadFormProps) {
           stock: Number(stock),
           category_id: categoryId,
           is_published: isPublished,
+          hsn_code: hsnCode.trim() || '9403',
+          gst_rate: Number(gstRate),
           images: [imageUrl]
         }
 
@@ -155,10 +162,39 @@ export function BulkUploadForm({ categories }: BulkUploadFormProps) {
         </Link>
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">Bulk Catalog Uploader</h1>
-          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">Upload multiple photos to generate a batch of new products for a selected section.</p>
+          <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">Import an entire PDF catalog or batch-upload product photos.</p>
         </div>
       </div>
 
+      {/* Mode Switcher */}
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => setMode('pdf')}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+            mode === 'pdf'
+              ? 'bg-primary text-primary-foreground shadow-sm'
+              : 'bg-card border border-border/50 text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <FileText className="h-4 w-4" /> PDF Catalog Importer (Smart Extract)
+        </button>
+        <button
+          type="button"
+          onClick={() => setMode('photos')}
+          className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+            mode === 'photos'
+              ? 'bg-primary text-primary-foreground shadow-sm'
+              : 'bg-card border border-border/50 text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <Images className="h-4 w-4" /> Photo Batch Uploader
+        </button>
+      </div>
+
+      {mode === 'pdf' ? (
+        <PdfCatalogUploader categories={categories} />
+      ) : (
       <form onSubmit={handleBulkUpload} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         
         {/* Left Form: Details */}
@@ -237,6 +273,36 @@ export function BulkUploadForm({ categories }: BulkUploadFormProps) {
                 disabled={uploading}
                 className="bg-background border-border/60 rounded-xl"
               />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="hsn_code" className="text-xs font-semibold text-foreground">HSN Code</Label>
+              <Input
+                id="hsn_code"
+                value={hsnCode}
+                onChange={e => setHsnCode(e.target.value)}
+                placeholder="9403"
+                disabled={uploading}
+                className="bg-background border-border/60 rounded-xl font-mono"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="gst_rate" className="text-xs font-semibold text-foreground">GST Rate (%)</Label>
+              <select
+                id="gst_rate"
+                value={gstRate}
+                onChange={e => setGstRate(Number(e.target.value))}
+                disabled={uploading}
+                className="w-full h-10 rounded-xl border border-border/60 bg-background px-3 text-sm"
+              >
+                <option value={0}>0% (Exempt)</option>
+                <option value={5}>5%</option>
+                <option value={12}>12%</option>
+                <option value={18}>18%</option>
+                <option value={28}>28%</option>
+              </select>
             </div>
           </div>
 
@@ -354,6 +420,7 @@ export function BulkUploadForm({ categories }: BulkUploadFormProps) {
 
         </div>
       </form>
+      )}
     </div>
   )
 }

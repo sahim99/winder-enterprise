@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import Image from 'next/image'
-import { ShoppingCart, Menu, X, Search, Sparkles, Loader2, ArrowRight, MessageCircle } from 'lucide-react'
+import { ShoppingCart, Menu, X, Search, Loader2, ArrowRight, MessageCircle } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
 import { useRouter, useSearchParams, usePathname } from 'next/navigation'
 import { useCartStore } from '@/store/cart'
@@ -173,9 +173,6 @@ export function AppNavbar() {
             <nav className="hidden lg:flex items-center gap-6 text-sm font-semibold text-muted-foreground flex-shrink-0">
               <Link href="/" className="hover:text-foreground transition-colors">Home</Link>
               <Link href="/products" className="hover:text-foreground transition-colors">Products</Link>
-              <Link href="/showroom" className="hover:text-primary text-primary/80 transition-colors flex items-center gap-1">
-                <Sparkles className="h-3 w-3" /> 3D Showroom
-              </Link>
               <Link href="/offers" className="hover:text-foreground transition-colors">Offers</Link>
               <Link href="/account/wishlist" className="hover:text-foreground transition-colors">Wishlist</Link>
             </nav>

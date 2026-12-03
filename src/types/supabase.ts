@@ -38,6 +38,10 @@ export interface Database {
           category_id: string | null
           images: string[]
           is_published: boolean | null
+          hsn_code: string | null
+          gst_rate: number
+          unit: string
+          cost_price: number | null
           created_at: string | null
         }
         Insert: {
@@ -50,6 +54,10 @@ export interface Database {
           category_id?: string | null
           images?: string[]
           is_published?: boolean | null
+          hsn_code?: string | null
+          gst_rate?: number
+          unit?: string
+          cost_price?: number | null
           created_at?: string | null
         }
         Update: {
@@ -62,6 +70,10 @@ export interface Database {
           category_id?: string | null
           images?: string[]
           is_published?: boolean | null
+          hsn_code?: string | null
+          gst_rate?: number
+          unit?: string
+          cost_price?: number | null
           created_at?: string | null
         }
         Relationships: [
@@ -87,6 +99,20 @@ export interface Database {
           total: number
           status: string
           user_id: string | null
+          invoice_no: string | null
+          fy_code: string | null
+          customer_gstin: string | null
+          is_interstate: boolean
+          tax_inclusive: boolean
+          taxable_total: number
+          cgst_total: number
+          sgst_total: number
+          igst_total: number
+          round_off: number
+          order_source: string
+          cancelled_at: string | null
+          cancel_reason: string | null
+          credit_note_no: string | null
           created_at: string | null
         }
         Insert: {
@@ -101,6 +127,20 @@ export interface Database {
           total: number
           status?: string
           user_id?: string | null
+          invoice_no?: string | null
+          fy_code?: string | null
+          customer_gstin?: string | null
+          is_interstate?: boolean
+          tax_inclusive?: boolean
+          taxable_total?: number
+          cgst_total?: number
+          sgst_total?: number
+          igst_total?: number
+          round_off?: number
+          order_source?: string
+          cancelled_at?: string | null
+          cancel_reason?: string | null
+          credit_note_no?: string | null
           created_at?: string | null
         }
         Update: {
@@ -115,8 +155,84 @@ export interface Database {
           total?: number
           status?: string
           user_id?: string | null
+          invoice_no?: string | null
+          fy_code?: string | null
+          customer_gstin?: string | null
+          is_interstate?: boolean
+          tax_inclusive?: boolean
+          taxable_total?: number
+          cgst_total?: number
+          sgst_total?: number
+          igst_total?: number
+          round_off?: number
+          order_source?: string
+          cancelled_at?: string | null
+          cancel_reason?: string | null
+          credit_note_no?: string | null
           created_at?: string | null
         }
+        Relationships: []
+      }
+      shop_gst_settings: {
+        Row: {
+          id: number
+          shop_name: string
+          legal_name: string
+          gstin: string
+          pan: string
+          state: string
+          state_code: string
+          address: string
+          city: string
+          pin_code: string
+          phone: string
+          whatsapp_number: string
+          email: string
+          bank_name: string
+          account_number: string
+          ifsc_code: string
+          branch_name: string
+          upi_id: string
+          qr_code_url: string
+          invoice_prefix: string
+          tax_inclusive: boolean
+          opening_igst_itc: number
+          opening_cgst_itc: number
+          opening_sgst_itc: number
+          updated_at: string | null
+        }
+        Insert: Partial<Database['public']['Tables']['shop_gst_settings']['Row']>
+        Update: Partial<Database['public']['Tables']['shop_gst_settings']['Row']>
+        Relationships: []
+      }
+      stock_purchases: {
+        Row: {
+          id: string
+          supplier_name: string
+          supplier_gstin: string
+          supplier_state: string
+          supplier_state_code: string
+          purchase_invoice_no: string
+          purchase_date: string
+          is_interstate: boolean
+          itc_eligible: boolean
+          bill_url: string | null
+          status: string
+          items: Json
+          taxable_total: number
+          cgst_total: number
+          sgst_total: number
+          igst_total: number
+          grand_total: number
+          notes: string | null
+          created_at: string | null
+        }
+        Insert: Partial<Database['public']['Tables']['stock_purchases']['Row']> & {
+          supplier_name: string
+          purchase_invoice_no: string
+          items: Json
+        }
+        Update: Partial<Database['public']['Tables']['stock_purchases']['Row']>
         Relationships: []
       }
       profiles: {
@@ -260,8 +376,37 @@ export interface Database {
           p_city: string
           p_state: string
           p_items: Json
-          p_total: number
+          p_total?: number
           p_user_id?: string | null
+          p_customer_gstin?: string | null
+          p_order_source?: string
+        }
+        Returns: Json
+      }
+      cancel_order_and_restore_stock: {
+        Args: {
+          p_order_id: string
+          p_reason?: string | null
+        }
+        Returns: Json
+      }
+      record_stock_purchase_and_increment_stock: {
+        Args: {
+          p_supplier_name: string
+          p_supplier_gstin: string
+          p_supplier_state: string
+          p_supplier_state_code: string
+          p_purchase_invoice_no: string
+          p_purchase_date: string
+          p_items: Json
+          p_bill_url?: string | null
+          p_notes?: string | null
+        }
+        Returns: Json
+      }
+      void_stock_purchase_and_revert_stock: {
+        Args: {
+          p_purchase_id: string
         }
         Returns: Json
       }
@@ -286,3 +431,5 @@ export type Product = Database['public']['Tables']['products']['Row'] & {
 export type Category = Database['public']['Tables']['categories']['Row']
 export type Order = Database['public']['Tables']['orders']['Row']
 export type Profile = Database['public']['Tables']['profiles']['Row']
+export type ShopGstSettings = Database['public']['Tables']['shop_gst_settings']['Row']
+export type StockPurchase = Database['public']['Tables']['stock_purchases']['Row']

@@ -41,16 +41,28 @@ export function ProductDetailClient({ product }: { product: Product }) {
   }, [product])
 
   function handleAddToCart() {
-    addItem({ id: product.id, name: product.name, price: product.price, images: product.images, slug: product.slug }, quantity)
+    addItem(
+      {
+        id: product.id,
+        name: product.name,
+        price: product.price,
+        images: product.images,
+        slug: product.slug,
+        stock: product.stock,
+        hsn_code: product.hsn_code,
+        gst_rate: product.gst_rate,
+      },
+      quantity
+    )
     toast.success(`${quantity} item${quantity > 1 ? 's' : ''} added to cart`, { description: product.name })
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-12 md:py-16">
-      <Link href="/products" className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors mb-10">
+    <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 md:py-14">
+      <Link href="/products" className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors mb-5 md:mb-10">
         <ArrowLeft className="h-4 w-4" /> Back to Collection
       </Link>
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-16 items-start">
         <div className="space-y-4 md:sticky md:top-28">
           <div 
             className="relative aspect-[4/5] overflow-hidden rounded-3xl bg-muted/30 cursor-zoom-in"
@@ -80,7 +92,7 @@ export function ProductDetailClient({ product }: { product: Product }) {
                 <Badge variant="secondary" className="uppercase tracking-widest text-xs font-semibold bg-muted/50 hover:bg-muted transition-colors px-3 py-1">{product.categories.name}</Badge>
               </Link>
             )}
-            <h1 className="text-4xl md:text-5xl font-bold text-foreground tracking-tight leading-[1.1]">{product.name}</h1>
+            <h1 className="text-2xl sm:text-4xl md:text-5xl font-bold text-foreground tracking-tight leading-[1.1]">{product.name}</h1>
             <p className="text-3xl font-bold gradient-text">{formatPrice(product.price)}</p>
           </div>
           
@@ -116,7 +128,13 @@ export function ProductDetailClient({ product }: { product: Product }) {
             <ul className="space-y-3 text-sm text-muted-foreground">
               <li className="flex items-start gap-2"><span className="text-primary">✓</span> Cash on delivery available</li>
               <li className="flex items-start gap-2"><span className="text-primary">✓</span> Premium delivery across West Bengal</li>
-              <li className="flex items-start gap-2"><span className="text-primary">✓</span> Need help? Call us at +91 XXXXXXXXXX</li>
+              <li className="flex items-start gap-2"><span className="text-primary">✓</span> GST Tax Invoice included with every order</li>
+              <li className="flex items-start gap-2">
+                <span className="text-primary">✓</span> Need help?{' '}
+                <Link href="/account/support" className="text-primary font-semibold hover:underline">
+                  Contact Customer Support
+                </Link>
+              </li>
             </ul>
           </div>
         </div>

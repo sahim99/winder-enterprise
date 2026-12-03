@@ -37,8 +37,14 @@ export function ProductCard({ product, variant = 'default' }: ProductCardProps) 
   const handleAddToCart = (e: React.MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
+    const cartState = useCartStore.getState()
+    const existing = cartState.items.find((i) => i.product.id === product.id)
+    if (existing && existing.quantity >= product.stock) {
+      toast.info('Maximum available stock in cart', { description: `Only ${product.stock} left` })
+      return
+    }
     setIsAdding(true)
-    useCartStore.getState().addItem(product)
+    cartState.addItem(product)
     toast.success('Added to Cart', { description: product.name })
     setTimeout(() => setIsAdding(false), 400)
   }

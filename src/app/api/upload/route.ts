@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { uploadProductImage } from '@/lib/cloudinary'
+import { ADMIN_COOKIE_NAME, verifyAdminSessionToken } from '@/lib/admin-auth'
 
 export async function POST(request: NextRequest) {
   try {
-    const adminToken = request.cookies.get('admin_token')?.value
-    if (adminToken !== process.env.ADMIN_PASSWORD) {
+    const isAdmin = await verifyAdminSessionToken(request.cookies.get(ADMIN_COOKIE_NAME)?.value)
+    if (!isAdmin) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 

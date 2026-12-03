@@ -19,15 +19,16 @@ async function getBillingData() {
 
 export default async function AdminBillingPage() {
   const orders = await getBillingData()
+  const activeOrders = orders.filter(order => order.status !== 'cancelled')
 
   // Calculate metrics
-  const totalRevenue = orders.reduce((sum, order) => sum + Number(order.total), 0)
+  const totalRevenue = activeOrders.reduce((sum, order) => sum + Number(order.total), 0)
   
-  const pendingCollection = orders
+  const pendingCollection = activeOrders
     .filter(order => order.status !== 'delivered')
     .reduce((sum, order) => sum + Number(order.total), 0)
     
-  const completedCollection = orders
+  const completedCollection = activeOrders
     .filter(order => order.status === 'delivered')
     .reduce((sum, order) => sum + Number(order.total), 0)
 
@@ -91,29 +92,31 @@ export default async function AdminBillingPage() {
                 </tr>
               ) : (
                 orders.map((order: any) => (
-                  <tr key={order.id} className="hover:bg-muted/30 transition-colors">
+                  <tr key={order.id} className={order.status === 'cancelled' ? 'opacity-60' : 'hover:bg-muted/30 transition-colors'}>
                     <td className="px-6 py-4 font-mono font-semibold text-foreground text-xs">
-                      #{order.id.slice(0, 8).toUpperCase()}
+                      {order.invoice_no || `#${order.id.slice(0, 8).toUpperCase()}`}
                     </td>
                     <td className="px-6 py-4">
                       <p className="font-semibold text-foreground">{order.customer_name}</p>
                       <p className="text-xs text-muted-foreground">{order.city}, {order.state}</p>
                     </td>
                     <td className="px-6 py-4 text-muted-foreground text-xs">
-                      {order.created_at ? new Date(order.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'}
+                      {order.created_at ? new Date(order.created_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric' }) : '—'}
                     </td>
                     <td className="px-6 py-4 text-muted-foreground">
                       <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-muted text-muted-foreground">
-                        COD
+                        {order.order_source === 'counter' ? 'Counter' : 'COD'}
                       </span>
                     </td>
                     <td className="px-6 py-4">
                       <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold uppercase tracking-wider ${
-                        order.status === 'delivered' 
+                        order.status === 'cancelled'
+                          ? 'bg-red-500/15 text-red-600 dark:text-red-400'
+                          : order.status === 'delivered' 
                           ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' 
                           : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
                       }`}>
-                        {order.status === 'delivered' ? 'Collected' : 'Pending'}
+                        {order.status === 'cancelled' ? 'Cancelled' : order.status === 'delivered' ? 'Collected' : 'Pending'}
                       </span>
                     </td>
                     <td className="px-6 py-4 font-bold text-foreground">

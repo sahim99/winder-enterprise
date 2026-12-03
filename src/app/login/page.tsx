@@ -44,9 +44,6 @@ function LoginFormContent() {
       return
     }
     
-    // Call mark-developer after login
-    await fetch('/api/auth/mark-developer', { method: 'POST' })
-    
     window.location.assign(redirect)
   }
 

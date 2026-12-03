@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/server'
 
 export async function POST(request: NextRequest) {
+  if (process.env.NODE_ENV === 'production') {
+    return NextResponse.json({ isDeveloper: false }, { status: 404 })
+  }
   try {
     const supabase = await createServiceClient()
     const { data: { user } } = await supabase.auth.getUser()

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import { createServerClient } from '@supabase/ssr'
 import { createClient } from '@supabase/supabase-js'
+import { ADMIN_COOKIE_NAME, verifyAdminSessionToken } from '@/lib/admin-auth'
 
 // Direct service role client - no cookies, no middleware interference
 function getServiceClient() {
@@ -21,6 +22,9 @@ export async function GET(req: NextRequest) {
     const supabaseAdmin = getServiceClient()
 
     if (adminMode) {
+      const isAdmin = await verifyAdminSessionToken(req.cookies.get(ADMIN_COOKIE_NAME)?.value)
+      if (!isAdmin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
       if (targetUserId) {
         const { data, error } = await supabaseAdmin
           .from('chat_messages')
@@ -106,6 +110,9 @@ export async function POST(req: NextRequest) {
     const supabaseAdmin = getServiceClient()
 
     if (senderType === 'admin') {
+      const isAdmin = await verifyAdminSessionToken(req.cookies.get(ADMIN_COOKIE_NAME)?.value)
+      if (!isAdmin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
       if (!targetUserId) {
         return NextResponse.json({ error: 'Target user ID required for admin replies' }, { status: 400 })
       }
@@ -198,6 +205,27 @@ export async function PATCH(req: NextRequest) {
 
     const supabaseAdmin = getServiceClient()
     const targetSenderType = readerType === 'admin' ? 'customer' : 'admin'
+
+    if (readerType === 'admin') {
+      const isAdmin = await verifyAdminSessionToken(req.cookies.get(ADMIN_COOKIE_NAME)?.value)
+      if (!isAdmin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    } else {
+      const cookieStore = await cookies()
+      const supabaseClient = createServerClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+        {
+          cookies: {
+            getAll() { return cookieStore.getAll() },
+            setAll() {},
+          },
+        }
+      )
+      const { data: { user } } = await supabaseClient.auth.getUser()
+      if (!user || user.id !== userId) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+      }
+    }
 
     const { error } = await supabaseAdmin
       .from('chat_messages')

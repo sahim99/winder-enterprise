@@ -10,12 +10,20 @@ import {
   Plus, 
   Upload, 
   Printer, 
-  Boxes
+  Boxes,
+  Receipt,
+  Download
 } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { createServiceClient } from '@/lib/supabase/server'
 import { formatPrice } from '@/lib/utils'
+import {
+  aggregateGstReport,
+  getCurrentMonthRangeIst,
+  getIstDateString,
+} from '@/lib/gst-engine'
+import type { Order, ShopGstSettings, StockPurchase } from '@/types/supabase'
 import { KpiCard } from '@/components/admin/dashboard/KpiCard'
 import { RevenueBarChart, DailySalesData } from '@/components/admin/dashboard/RevenueBarChart'
 import { OrderFunnelBars, OrderPipelineStatus } from '@/components/admin/dashboard/OrderFunnelBars'
@@ -25,6 +33,7 @@ import { LiveChatsWidget } from '@/components/admin/dashboard/LiveChatsWidget'
 
 async function getDashboardIntelligence() {
   const supabase = await createServiceClient()
+  const monthRange = getCurrentMonthRangeIst()
 
   const [
     { data: allProducts },
@@ -32,23 +41,32 @@ async function getDashboardIntelligence() {
     { data: allOrders },
     { data: allProfiles },
     { data: allTickets },
+    { data: monthPurchases },
+    { data: shopSettings },
   ] = await Promise.all([
     supabase.from('products').select('*, categories(name)').order('created_at', { ascending: false }),
     supabase.from('categories').select('*').order('name'),
     supabase.from('orders').select('*').order('created_at', { ascending: false }),
     supabase.from('profiles').select('*').order('created_at', { ascending: false }),
     supabase.from('support_tickets').select('*, profiles(name, phone)').order('created_at', { ascending: false }),
+    supabase
+      .from('stock_purchases')
+      .select('*')
+      .gte('purchase_date', monthRange.from)
+      .lte('purchase_date', monthRange.to),
+    supabase.from('shop_gst_settings').select('*').eq('id', 1).single(),
   ])
 
   const products = allProducts ?? []
   const categories = allCategories ?? []
   const orders = allOrders ?? []
+  const activeOrders = orders.filter(o => o.status !== 'cancelled')
   const profiles = allProfiles ?? []
   const tickets = allTickets ?? []
 
   // 1. Executive High-Level Totals
-  const totalRevenue = orders.reduce((sum, o) => sum + Number(o.total || 0), 0)
-  const totalOrders = orders.length
+  const totalRevenue = activeOrders.reduce((sum, o) => sum + Number(o.total || 0), 0)
+  const totalOrders = activeOrders.length
   const totalCustomers = profiles.length
   const criticalLowStockProducts = products.filter(p => p.stock <= 3).sort((a, b) => a.stock - b.stock)
   
@@ -56,25 +74,24 @@ async function getDashboardIntelligence() {
   const totalWarehouseAssetValue = products.reduce((sum, p) => sum + (Number(p.price || 0) * Number(p.stock || 0)), 0)
   const totalWarehouseUnits = products.reduce((sum, p) => sum + Number(p.stock || 0), 0)
 
-  // Orders placed today
-  const todayStart = new Date()
-  todayStart.setHours(0, 0, 0, 0)
-  const todayOrders = orders.filter(o => o.created_at ? new Date(o.created_at) >= todayStart : false)
+  // Orders placed today (IST)
+  const todayIst = getIstDateString(new Date())
+  const todayOrders = activeOrders.filter(o => o.created_at ? getIstDateString(o.created_at) === todayIst : false)
   const todayRevenue = todayOrders.reduce((sum, o) => sum + Number(o.total || 0), 0)
 
-  // 2. 7-Day Revenue & Orders Trajectory
+  // 2. 7-Day Revenue & Orders Trajectory (IST)
   const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
   const last7Days: DailySalesData[] = []
   let total7DayRevenue = 0
 
   for (let i = 6; i >= 0; i--) {
-    const targetDate = new Date()
-    targetDate.setDate(targetDate.getDate() - i)
-    const dateStr = targetDate.toISOString().split('T')[0]
-    const dayLabel = i === 0 ? 'Today' : dayNames[targetDate.getDay()]
-    const fullDate = targetDate.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+    const targetDate = new Date(Date.now() - i * 86400000)
+    const dateStr = getIstDateString(targetDate)
+    const istDay = new Date(`${dateStr}T12:00:00+05:30`)
+    const dayLabel = i === 0 ? 'Today' : dayNames[istDay.getDay()]
+    const fullDate = istDay.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
 
-    const dayOrders = orders.filter(o => o.created_at && o.created_at.startsWith(dateStr))
+    const dayOrders = activeOrders.filter(o => o.created_at && getIstDateString(o.created_at) === dateStr)
     const dayRev = dayOrders.reduce((sum, o) => sum + Number(o.total || 0), 0)
     total7DayRevenue += dayRev
 
@@ -96,7 +113,7 @@ async function getDashboardIntelligence() {
   }
 
   const pipeline: OrderPipelineStatus[] = pipelineStatuses.map(status => {
-    const matching = orders.filter(o => o.status === status)
+    const matching = activeOrders.filter(o => o.status === status)
     return {
       status,
       label: pipelineLabels[status],
@@ -119,12 +136,14 @@ async function getDashboardIntelligence() {
     }
   }).sort((a, b) => b.inStockUnits - a.inStockUnits)
 
-  // 5. Category Revenue Share
+  // 5. Category Revenue Share (match product_id first, then id/name)
   const categoryRevenueMap: Record<string, { revenue: number, units: number }> = {}
-  orders.forEach(order => {
+  activeOrders.forEach(order => {
     if (Array.isArray(order.items)) {
       order.items.forEach((item: any) => {
-        const matchedProduct = products.find(p => p.name === item.name || p.id === item.id)
+        const matchedProduct = products.find(
+          p => p.id === item.product_id || p.id === item.id || p.name === item.name
+        )
         const catName = matchedProduct?.categories?.name || 'Furnishings'
 
         if (!categoryRevenueMap[catName]) {
@@ -135,6 +154,18 @@ async function getDashboardIntelligence() {
       })
     }
   })
+
+  const monthOrders = orders.filter(o => {
+    if (!o.created_at) return false
+    const d = getIstDateString(o.created_at)
+    return d >= monthRange.from && d <= monthRange.to
+  })
+
+  const monthlyGst = aggregateGstReport(
+    monthOrders as Order[],
+    (monthPurchases as StockPurchase[]) ?? [],
+    (shopSettings as ShopGstSettings) ?? null
+  )
 
   const categoryRevenueShare: CategoryRevenueShare[] = Object.entries(categoryRevenueMap).map(([name, data]) => ({
     name,
@@ -167,8 +198,10 @@ async function getDashboardIntelligence() {
     categoryStockHealth,
     categoryRevenueShare,
     recentOrders: orders.slice(0, 5),
-    allOrders: orders,
+    allOrders: activeOrders,
     recentTickets: tickets.filter(t => t.status !== 'resolved').slice(0, 3),
+    monthRange,
+    monthlyGst,
   }
 }
 
@@ -254,6 +287,89 @@ export default async function AdminDashboard() {
           colorBg={data.criticalLowStockProducts.length > 0 ? "bg-amber-500/10 text-amber-600 dark:text-amber-400" : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"}
         />
       </div>
+
+      {/* Row 1.5: Monthly GST & Tax Overview */}
+      <Card className="glass-card p-4 sm:p-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 pb-3 border-b border-border/40">
+          <div className="flex items-center gap-2.5">
+            <div className="h-9 w-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+              <Receipt className="h-4 w-4" />
+            </div>
+            <div>
+              <h2 className="text-sm font-bold text-foreground">
+                GST &amp; Tax Calculation ({data.monthRange.label})
+              </h2>
+              <p className="text-[11px] text-muted-foreground">
+                Output GST from Sales vs. Input ITC from Stock Imports (Rule 88A)
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <Link href="/admin/gst">
+              <Button size="sm" variant="outline" className="h-8 text-xs font-bold rounded-lg">
+                Open GST Portal
+              </Button>
+            </Link>
+            <a
+              href={`/api/admin/gst/export?from=${data.monthRange.from}&to=${data.monthRange.to}&format=xlsx`}
+            >
+              <Button size="sm" className="h-8 text-xs font-bold rounded-lg">
+                <Download className="h-3.5 w-3.5 mr-1.5" /> CA Excel Report
+              </Button>
+            </a>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="rounded-xl bg-muted/30 border border-border/40 p-3">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              Output GST (Sales)
+            </p>
+            <p className="text-lg font-extrabold text-foreground mt-1">
+              {formatPrice(data.monthlyGst.outputTotalTax)}
+            </p>
+            <p className="text-[10px] text-muted-foreground mt-0.5">
+              CGST {formatPrice(data.monthlyGst.outputTotals.cgst)} · SGST {formatPrice(data.monthlyGst.outputTotals.sgst)} · IGST {formatPrice(data.monthlyGst.outputTotals.igst)}
+            </p>
+          </div>
+
+          <div className="rounded-xl bg-muted/30 border border-border/40 p-3">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              Input ITC (Stock Imports)
+            </p>
+            <p className="text-lg font-extrabold text-emerald-600 dark:text-emerald-400 mt-1">
+              {formatPrice(data.monthlyGst.inputTotalTax)}
+            </p>
+            <p className="text-[10px] text-muted-foreground mt-0.5">
+              {data.monthlyGst.activePurchases.length} purchase bill(s) this month
+            </p>
+          </div>
+
+          <div className="rounded-xl bg-muted/30 border border-border/40 p-3">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              Net GST Payable
+            </p>
+            <p className="text-lg font-extrabold text-amber-600 dark:text-amber-400 mt-1">
+              {formatPrice(data.monthlyGst.setOff.totalCashPayable)}
+            </p>
+            <p className="text-[10px] text-muted-foreground mt-0.5">
+              After Rule 88A ITC set-off
+            </p>
+          </div>
+
+          <div className="rounded-xl bg-muted/30 border border-border/40 p-3">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              Closing ITC Balance
+            </p>
+            <p className="text-lg font-extrabold text-blue-600 dark:text-blue-400 mt-1">
+              {formatPrice(data.monthlyGst.setOff.totalClosingItc)}
+            </p>
+            <p className="text-[10px] text-muted-foreground mt-0.5">
+              Carried forward credit
+            </p>
+          </div>
+        </div>
+      </Card>
 
       {/* Row 2: Visual Charts & Pipelines (7 / 5 Grid) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4">
