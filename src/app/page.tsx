@@ -6,7 +6,6 @@ import { cn } from '@/lib/utils'
 import { ProductCard } from '@/components/products/ProductCard'
 import { createClient } from '@/lib/supabase/server'
 import { Footer } from '@/components/layout/Footer'
-import { GlobalChatWrapper } from '@/components/account/GlobalChatWrapper'
 import { HomeHero } from '@/components/home/HomeHero'
 import { ProductMarquee } from '@/components/home/ProductMarquee'
 
@@ -267,7 +266,6 @@ export default async function HomePage() {
       </section>
 
       <Footer />
-      <GlobalChatWrapper />
     </div>
   )
 }

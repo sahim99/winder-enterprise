@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { inflateSync } from 'node:zlib'
 import { createServiceClient } from '@/lib/supabase/server'
 import { ADMIN_COOKIE_NAME, verifyAdminSessionToken } from '@/lib/admin-auth'
+import { callGroqChat, GROQ_TEXT_MODEL, GROQ_VISION_MODEL } from '@/lib/groq'
 
 export const runtime = 'nodejs'
 
@@ -58,178 +59,7 @@ function guessCategoryAndTax(
   return { category_id: '', category_slug: '', hsn_code: '9403', gst_rate: 18 }
 }
 
-/**
- * Pure-Node fallback PDF text extractor for uncompressed & FlateDecode streams.
- */
-function extractPdfTextFallback(buffer: Buffer): string[] {
-  const raw = buffer.toString('latin1')
-  const chunks: string[] = []
-
-  const extractStrings = (content: string) => {
-    const btMatches = content.match(/BT[\s\S]*?ET/g) || [content]
-    for (const block of btMatches) {
-      const strMatches = block.match(/\((?:\\.|[^\\()])*\)/g) || []
-      const lineParts: string[] = []
-      for (const s of strMatches) {
-        const inner = s
-          .slice(1, -1)
-          .replace(/\\([()\\])/g, '$1')
-          .replace(/\\n/g, ' ')
-          .replace(/\\r/g, ' ')
-          .replace(/[^\x20-\x7E₹]/g, ' ')
-          .trim()
-        if (inner) lineParts.push(inner)
-      }
-      if (lineParts.length > 0) chunks.push(lineParts.join(' '))
-    }
-  }
-
-  const streamRegex = /stream\r?\n([\s\S]*?)\r?\nendstream/g
-  let match: RegExpExecArray | null
-  while ((match = streamRegex.exec(raw)) !== null) {
-    const streamBytes = Buffer.from(match[1], 'latin1')
-    try {
-      const inflated = inflateSync(streamBytes).toString('latin1')
-      extractStrings(inflated)
-    } catch {
-      extractStrings(match[1])
-    }
-  }
-
-  if (chunks.length === 0) {
-    extractStrings(raw)
-  }
-
-  return chunks
-    .join('\n')
-    .split(/\n+/)
-    .map((l) => l.replace(/\s+/g, ' ').trim())
-    .filter((l) => l.length >= 3)
-}
-
-function parseLinesFallback(lines: string[], categories: CategoryRow[]): ParsedCatalogItem[] {
-  const items: ParsedCatalogItem[] = []
-  const seen = new Set<string>()
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]
-    const nextLine = lines[i + 1] || ''
-    const combined = `${line} ${nextLine}`
-
-    const priceMatch = line.match(/(?:₹|Rs\.?|INR)\s*([\d,]+(?:\.\d{1,2})?)/i)
-    const hsnMatch = combined.match(/\bHSN[:\s-]*([0-9]{4,8})\b/i)
-    const gstMatch = combined.match(/\b(5|12|18|28)\s*%\s*(?:GST)?/i)
-    const qtyMatch = combined.match(/(?:Qty|Stock|Quantity)[:\s-]*(\d{1,4})/i)
-
-    const catGuess = guessCategoryAndTax(line, categories)
-
-    // Pick lines that either match a known product category or contain a price with a descriptive title
-    if (!catGuess.category_id && !priceMatch) continue
-
-    let name = line
-      .replace(/(?:₹|Rs\.?|INR)\s*[\d,]+(?:\.\d{1,2})?/gi, '')
-      .replace(/\bHSN[:\s-]*[0-9]{4,8}\b/gi, '')
-      .replace(/\b(?:Qty|Stock|Quantity)[:\s-]*\d+\b/gi, '')
-      .replace(/\s+/g, ' ')
-      .trim()
-
-    if (name.length < 3 || name.length > 90 || /^\d+$/.test(name)) continue
-    const key = name.toLowerCase()
-    if (seen.has(key)) continue
-    seen.add(key)
-
-    const price = priceMatch ? parseFloat(priceMatch[1].replace(/,/g, '')) : null
-    items.push({
-      name,
-      description: nextLine.length > 10 && nextLine.length < 220 ? nextLine : '',
-      category_id: catGuess.category_id,
-      category_slug: catGuess.category_slug,
-      price: price && Number.isFinite(price) && price > 0 ? price : null,
-      stock: qtyMatch ? parseInt(qtyMatch[1], 10) : null,
-      hsn_code: hsnMatch?.[1] || catGuess.hsn_code,
-      gst_rate: gstMatch ? parseInt(gstMatch[1], 10) : catGuess.gst_rate,
-      page_number: 1,
-      image_box: null,
-    })
-
-    if (items.length >= 80) break
-  }
-
-  return items
-}
-
-async function parseWithGemini(
-  buffer: Buffer,
-  categories: CategoryRow[],
-  apiKey: string
-): Promise<ParsedCatalogItem[]> {
-  const categoryList = categories.map((c) => `${c.slug} (${c.name})`).join(', ')
-  const prompt = `
-You are an expert e-commerce catalog extractor for an Indian furniture, home decor, and electronics store (Winder Enterprise).
-Analyze every page of this PDF catalog and extract ALL distinct products listed in it (across any category: sofas, beds, chairs, tables, wardrobes, dining sets, office chairs, TVs, ACs, refrigerators, washing machines, etc.).
-
-Available store category slugs: ${categoryList}
-
-Return ONLY valid JSON matching this schema:
-{
-  "items": [
-    {
-      "name": "Product Name",
-      "description": "Concise features, material, dimensions or specs",
-      "category_slug": "closest slug from available list or empty string",
-      "price": number or null if price is missing in PDF,
-      "stock": integer or null if quantity/stock is missing in PDF,
-      "hsn_code": "4-8 digit Indian HSN code string (e.g. 9403 for furniture, 9401 for seating/sofas, 8528 for TV, 8415 for AC)",
-      "gst_rate": 0 | 5 | 12 | 18 | 28,
-      "page_number": 1-based page number where product appears,
-      "image_box": [ymin, xmin, ymax, xmax] normalized 0-1000 bounding box of that product's photo on page_number, or null if no photo
-    }
-  ]
-}
-
-Rules:
-- Never invent a price or quantity if not shown in the PDF; return null so the admin can fill it before saving.
-- Convert prices like "Rs. 24,999/-" or "₹24,999" into plain number 24999.
-- Extract up to 80 items.
-`.trim()
-
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [
-              {
-                inlineData: {
-                  mimeType: 'application/pdf',
-                  data: buffer.toString('base64'),
-                },
-              },
-              { text: prompt },
-            ],
-          },
-        ],
-        generationConfig: {
-          responseMimeType: 'application/json',
-          temperature: 0.1,
-        },
-      }),
-    }
-  )
-
-  if (!res.ok) {
-    const errText = await res.text()
-    throw new Error(`Gemini API error (${res.status}): ${errText.slice(0, 200)}`)
-  }
-
-  const payload = await res.json()
-  const rawText = payload?.candidates?.[0]?.content?.parts?.[0]?.text || '{}'
-  const parsed = JSON.parse(rawText)
-  const rawItems = Array.isArray(parsed?.items) ? parsed.items : []
-
+function normalizeItems(rawItems: any[], categories: CategoryRow[]): ParsedCatalogItem[] {
   return rawItems.map((item: any): ParsedCatalogItem => {
     const name = String(item.name || 'Catalog Item').trim()
     const desc = String(item.description || '').trim()
@@ -271,16 +101,248 @@ Rules:
   })
 }
 
+function extractPdfTextFallback(buffer: Buffer): string[] {
+  const raw = buffer.toString('latin1')
+  const chunks: string[] = []
+
+  const extractStrings = (content: string) => {
+    const btMatches = content.match(/BT[\s\S]*?ET/g) || [content]
+    for (const block of btMatches) {
+      const strMatches = block.match(/\((?:\\.|[^\\()])*\)/g) || []
+      const lineParts: string[] = []
+      for (const s of strMatches) {
+        const inner = s
+          .slice(1, -1)
+          .replace(/\\([()\\])/g, '$1')
+          .replace(/\\n/g, ' ')
+          .replace(/\\r/g, ' ')
+          .replace(/[^\x20-\x7E₹]/g, ' ')
+          .trim()
+        if (inner) lineParts.push(inner)
+      }
+      if (lineParts.length > 0) chunks.push(lineParts.join(' '))
+    }
+  }
+
+  const streamRegex = /stream\r?\n([\s\S]*?)\r?\nendstream/g
+  let match: RegExpExecArray | null
+  while ((match = streamRegex.exec(raw)) !== null) {
+    const streamBytes = Buffer.from(match[1], 'latin1')
+    try {
+      const inflated = inflateSync(streamBytes).toString('latin1')
+      extractStrings(inflated)
+    } catch {
+      extractStrings(match[1])
+    }
+  }
+
+  if (chunks.length === 0) extractStrings(raw)
+
+  return chunks
+    .join('\n')
+    .split(/\n+/)
+    .map((l) => l.replace(/\s+/g, ' ').trim())
+    .filter((l) => l.length >= 3)
+}
+
+function parseLinesFallback(lines: string[], categories: CategoryRow[]): ParsedCatalogItem[] {
+  const items: ParsedCatalogItem[] = []
+  const seen = new Set<string>()
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    const nextLine = lines[i + 1] || ''
+    const combined = `${line} ${nextLine}`
+
+    const priceMatch = line.match(/(?:₹|Rs\.?|INR)\s*([\d,]+(?:\.\d{1,2})?)/i)
+    const hsnMatch = combined.match(/\bHSN[:\s-]*([0-9]{4,8})\b/i)
+    const gstMatch = combined.match(/\b(5|12|18|28)\s*%\s*(?:GST)?/i)
+    const qtyMatch = combined.match(/(?:Qty|Stock|Quantity)[:\s-]*(\d{1,4})/i)
+
+    const catGuess = guessCategoryAndTax(line, categories)
+    if (!catGuess.category_id && !priceMatch) continue
+
+    const name = line
+      .replace(/(?:₹|Rs\.?|INR)\s*[\d,]+(?:\.\d{1,2})?/gi, '')
+      .replace(/\bHSN[:\s-]*[0-9]{4,8}\b/gi, '')
+      .replace(/\b(?:Qty|Stock|Quantity)[:\s-]*\d+\b/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+
+    if (name.length < 3 || name.length > 90 || /^\d+$/.test(name)) continue
+    const key = name.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+
+    const price = priceMatch ? parseFloat(priceMatch[1].replace(/,/g, '')) : null
+    items.push({
+      name,
+      description: nextLine.length > 10 && nextLine.length < 220 ? nextLine : '',
+      category_id: catGuess.category_id,
+      category_slug: catGuess.category_slug,
+      price: price && Number.isFinite(price) && price > 0 ? price : null,
+      stock: qtyMatch ? parseInt(qtyMatch[1], 10) : null,
+      hsn_code: hsnMatch?.[1] || catGuess.hsn_code,
+      gst_rate: gstMatch ? parseInt(gstMatch[1], 10) : catGuess.gst_rate,
+      page_number: 1,
+      image_box: null,
+    })
+
+    if (items.length >= 80) break
+  }
+
+  return items
+}
+
+function buildCatalogPrompt(categories: CategoryRow[]): string {
+  const categoryList = categories.map((c) => `${c.slug} (${c.name})`).join(', ')
+  return `
+You are an expert e-commerce catalog extractor for an Indian furniture, home decor, and electronics store (Winder Enterprise).
+Extract ALL distinct products from the provided PDF catalog pages (across any category: sofas, beds, chairs, tables, wardrobes, dining sets, office chairs, TVs, ACs, refrigerators, washing machines, etc.).
+
+Available store category slugs: ${categoryList}
+
+Return ONLY valid JSON matching:
+{
+  "items": [
+    {
+      "name": "Product Name",
+      "description": "Concise features, material, dimensions or specs",
+      "category_slug": "closest slug from available list or empty string",
+      "price": number or null if price is missing,
+      "stock": integer or null if quantity/stock is missing,
+      "hsn_code": "4-8 digit Indian HSN code string (e.g. 9403 furniture, 9401 sofas/chairs, 8528 TV, 8415 AC)",
+      "gst_rate": 0 | 5 | 12 | 18 | 28,
+      "page_number": 1-based page number where product appears,
+      "image_box": [ymin, xmin, ymax, xmax] normalized 0-1000 bounding box of that product's photo on page_number, or null if no photo
+    }
+  ]
+}
+
+Rules:
+- Never invent a price or quantity if not shown; return null so admin can fill it before saving.
+- Convert "Rs. 24,999/-" or "₹24,999" into number 24999.
+`.trim()
+}
+
+function safeParseItemsJson(raw: string): any[] {
+  try {
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed?.items) ? parsed.items : []
+  } catch {
+    const match = raw.match(/\{[\s\S]*\}/)
+    if (!match) return []
+    try {
+      const parsed = JSON.parse(match[0])
+      return Array.isArray(parsed?.items) ? parsed.items : []
+    } catch {
+      return []
+    }
+  }
+}
+
+async function parsePagesWithGroq(
+  pages: Array<{ pageNumber: number; imageDataUrl?: string; text?: string }>,
+  categories: CategoryRow[]
+): Promise<ParsedCatalogItem[]> {
+  const prompt = buildCatalogPrompt(categories)
+  const allExtracted: any[] = []
+
+  // Process up to 4 pages per Groq Vision request (model supports up to 5 images per call)
+  const hasImages = pages.some((p) => Boolean(p.imageDataUrl))
+  const batchSize = hasImages ? 4 : 12
+
+  for (let i = 0; i < pages.length; i += batchSize) {
+    const batch = pages.slice(i, i + batchSize)
+    const textContext = batch
+      .map((p) => `--- PAGE ${p.pageNumber} TEXT ---\n${(p.text || '').slice(0, 3500)}`)
+      .join('\n\n')
+
+    if (hasImages) {
+      const contentParts: Array<
+        { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }
+      > = [
+        {
+          type: 'text',
+          text: `${prompt}\n\nPages included in this batch: ${batch.map((b) => b.pageNumber).join(', ')}.\n\nExtracted text reference:\n${textContext}`,
+        },
+      ]
+      for (const p of batch) {
+        if (p.imageDataUrl) {
+          contentParts.push({ type: 'image_url', image_url: { url: p.imageDataUrl } })
+        }
+      }
+
+      const raw = await callGroqChat({
+        model: GROQ_VISION_MODEL,
+        messages: [{ role: 'user', content: contentParts }],
+        jsonMode: true,
+        temperature: 0.1,
+        maxTokens: 3000,
+      })
+      allExtracted.push(...safeParseItemsJson(raw))
+    } else {
+      const raw = await callGroqChat({
+        model: GROQ_TEXT_MODEL,
+        messages: [
+          { role: 'system', content: prompt },
+          { role: 'user', content: textContext },
+        ],
+        jsonMode: true,
+        temperature: 0.1,
+        maxTokens: 3000,
+      })
+      allExtracted.push(...safeParseItemsJson(raw))
+    }
+  }
+
+  return normalizeItems(allExtracted, categories)
+}
+
 export async function POST(request: NextRequest) {
   const isAdmin = await verifyAdminSessionToken(request.cookies.get(ADMIN_COOKIE_NAME)?.value)
   if (!isAdmin) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
   try {
+    const supabase = await createServiceClient()
+    const { data: catRows } = await supabase.from('categories').select('id, name, slug').order('name')
+    const categories = (catRows as CategoryRow[]) ?? []
+    const groqKey = process.env.GROQ_API_KEY?.trim()
+
+    const contentType = request.headers.get('content-type') || ''
+
+    // Mode 1: JSON payload with browser-rendered PDF page images & text
+    if (contentType.includes('application/json')) {
+      const body = await request.json()
+      const pages = Array.isArray(body?.pages) ? body.pages.slice(0, 16) : []
+      if (pages.length === 0) {
+        return NextResponse.json({ error: 'No PDF pages provided' }, { status: 400 })
+      }
+
+      if (groqKey) {
+        const items = await parsePagesWithGroq(pages, categories)
+        return NextResponse.json({ items, mode: 'groq-vision', warning: null, categories })
+      }
+
+      const combinedLines = pages.flatMap((p: any) =>
+        String(p.text || '')
+          .split(/\n+/)
+          .map((l) => l.trim())
+          .filter(Boolean)
+      )
+      const items = parseLinesFallback(combinedLines, categories)
+      return NextResponse.json({
+        items,
+        mode: 'text-fallback',
+        warning: 'GROQ_API_KEY is not configured; used basic text parser.',
+        categories,
+      })
+    }
+
+    // Mode 2: Multipart raw PDF upload fallback
     const formData = await request.formData()
     const file = formData.get('file') as File | null
-    if (!file) {
-      return NextResponse.json({ error: 'No PDF file provided' }, { status: 400 })
-    }
+    if (!file) return NextResponse.json({ error: 'No PDF file provided' }, { status: 400 })
     if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
       return NextResponse.json({ error: 'Please upload a valid .pdf file' }, { status: 400 })
     }
@@ -289,40 +351,30 @@ export async function POST(request: NextRequest) {
     }
 
     const buffer = Buffer.from(await file.arrayBuffer())
-    const supabase = await createServiceClient()
-    const { data: catRows } = await supabase.from('categories').select('id, name, slug').order('name')
-    const categories = (catRows as CategoryRow[]) ?? []
+    const lines = extractPdfTextFallback(buffer)
 
-    const geminiKey = process.env.GEMINI_API_KEY?.trim()
-    let items: ParsedCatalogItem[] = []
-    let mode: 'ai' | 'text-fallback' = 'text-fallback'
-    let warning: string | null = null
-
-    if (geminiKey) {
-      try {
-        items = await parseWithGemini(buffer, categories, geminiKey)
-        mode = 'ai'
-      } catch (err) {
-        console.error('Gemini PDF parse failed, falling back:', err)
-        warning = 'AI extractor failed; used text fallback. You can review and edit items below.'
-        const lines = extractPdfTextFallback(buffer)
-        items = parseLinesFallback(lines, categories)
-      }
-    } else {
-      const lines = extractPdfTextFallback(buffer)
-      items = parseLinesFallback(lines, categories)
-      warning =
-        'GEMINI_API_KEY is not configured — basic PDF text extraction used. Add GEMINI_API_KEY for full AI brochure & photo-crop extraction, or review/edit rows below.'
+    if (groqKey && lines.length > 0) {
+      const items = await parsePagesWithGroq(
+        [{ pageNumber: 1, text: lines.join('\n') }],
+        categories
+      )
+      return NextResponse.json({ items, mode: 'groq-text', warning: null, categories })
     }
 
+    const items = parseLinesFallback(lines, categories)
     return NextResponse.json({
       items,
-      mode,
-      warning,
+      mode: 'text-fallback',
+      warning: groqKey
+        ? 'Could not extract readable text from scanned PDF; add items below.'
+        : 'GROQ_API_KEY not configured; used basic text fallback.',
       categories,
     })
   } catch (error) {
     console.error('Parse PDF error:', error)
-    return NextResponse.json({ error: 'Failed to analyze PDF catalog' }, { status: 500 })
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : 'Failed to analyze PDF catalog' },
+      { status: 500 }
+    )
   }
 }

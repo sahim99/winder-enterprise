@@ -8,6 +8,7 @@ import { PromoBannerWrapper } from '@/components/layout/PromoBannerWrapper'
 import { ThemeProvider } from '@/components/theme-provider'
 import { MobileBottomNav } from '@/components/layout/MobileBottomNav'
 import { AuthProvider } from '@/providers/AuthProvider'
+import { GlobalChatWrapper } from '@/components/account/GlobalChatWrapper'
 
 const outfit = Outfit({ 
   subsets: ['latin'],
@@ -33,6 +34,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </Suspense>
           <main className="min-h-screen pb-16 md:pb-0">{children}</main>
           <MobileBottomNav />
+          <GlobalChatWrapper />
           <Toaster />
         </AuthProvider>
         </ThemeProvider>

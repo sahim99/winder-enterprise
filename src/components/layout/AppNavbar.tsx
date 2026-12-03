@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import Image from 'next/image'
-import { ShoppingCart, Menu, X, Search, Loader2, ArrowRight, MessageCircle } from 'lucide-react'
+import { ShoppingCart, Menu, X, Search, Loader2, ArrowRight } from 'lucide-react'
 import { useState, useEffect, useRef } from 'react'
 import { useRouter, useSearchParams, usePathname } from 'next/navigation'
 import { useCartStore } from '@/store/cart'
@@ -19,6 +19,7 @@ import type { Product } from '@/types/supabase'
 import { MobileSearchModal } from '@/components/layout/MobileSearchModal'
 import { useWishlistStore } from '@/store/wishlist'
 import { useAuth } from '@/providers/AuthProvider'
+import { FuturisticAiLogo } from '@/components/chat/FuturisticAiLogo'
 
 export function AppNavbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
@@ -39,6 +40,7 @@ export function AppNavbar() {
   const debouncedSearch = useDebounce(searchQuery, 250)
   const [mounted, setMounted] = useState(false)
   const [scrolled, setScrolled] = useState(false)
+  const [chatUnread, setChatUnread] = useState(0)
 
   // Auto-suggestions state
   const [suggestions, setSuggestions] = useState<Product[]>([])
@@ -128,6 +130,15 @@ export function AppNavbar() {
 
   useEffect(() => {
     setTimeout(() => setMounted(true), 0)
+  }, [])
+
+  useEffect(() => {
+    const onUnread = (e: Event) => {
+      const detail = (e as CustomEvent<number>).detail
+      setChatUnread(typeof detail === 'number' ? detail : 0)
+    }
+    window.addEventListener('winder-chat-unread', onUnread)
+    return () => window.removeEventListener('winder-chat-unread', onUnread)
   }, [])
 
   function handleSearch(e: React.FormEvent) {
@@ -260,18 +271,20 @@ export function AppNavbar() {
             <div className="flex items-center gap-1.5 sm:gap-3 flex-shrink-0">
               <ThemeToggle />
               
-              {/* Mobile Chat Button */}
-              {user && (
-                <Button
-                  variant="outline"
-                  size="icon"
-                  className="md:hidden relative rounded-full h-10 w-10 border-border/60 hover:bg-muted/50 transition-all active:scale-95 cursor-pointer"
-                  onClick={() => window.dispatchEvent(new CustomEvent('open-winder-chat'))}
-                  aria-label="Open chat"
-                >
-                  <MessageCircle className="h-5 w-5 text-foreground" />
-                </Button>
-              )}
+              {/* Mobile Futuristic AI Chat Button (Always available in top navbar for guests & customers) */}
+              <button
+                type="button"
+                onClick={() => window.dispatchEvent(new CustomEvent('open-winder-chat'))}
+                aria-label="Open Winder AI Assistant"
+                className="group md:hidden relative flex items-center justify-center rounded-full active:scale-95 transition-transform cursor-pointer"
+              >
+                <FuturisticAiLogo size="sm" />
+                {chatUnread > 0 && (
+                  <span className="absolute -top-1 -right-1 z-20 flex h-4 min-w-[16px] px-1 items-center justify-center rounded-full bg-red-500 text-[9px] font-bold text-white shadow ring-2 ring-background">
+                    {chatUnread > 9 ? '9+' : chatUnread}
+                  </span>
+                )}
+              </button>
               
               {/* Cart Button */}
               <Button

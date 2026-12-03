@@ -48,18 +48,16 @@ function generateSlug(name: string) {
     .replace(/^-|-$/g, '')
 }
 
-async function renderPdfPagesAndCrop(
-  pdfFile: File,
-  rawItems: Array<{ page_number?: number; image_box?: [number, number, number, number] | null }>
-): Promise<{
+async function extractPdfPagesInBrowser(pdfFile: File): Promise<{
+  pagesPayload: Array<{ pageNumber: number; imageDataUrl: string; text: string }>
+  pageCanvases: Map<number, HTMLCanvasElement>
   pageImages: Map<number, string>
-  itemCrops: Map<number, { preview: string; file: File }>
 }> {
+  const pagesPayload: Array<{ pageNumber: number; imageDataUrl: string; text: string }> = []
+  const pageCanvases = new Map<number, HTMLCanvasElement>()
   const pageImages = new Map<number, string>()
-  const itemCrops = new Map<number, { preview: string; file: File }>()
 
   try {
-    // Load pdf.js dynamically from CDN in the browser without adding native deps to package.json
     const pdfjsUrl = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.8.69/build/pdf.min.mjs'
     const workerUrl = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.8.69/build/pdf.worker.min.mjs'
     const pdfjs = await import(/* webpackIgnore: true */ pdfjsUrl)
@@ -67,69 +65,86 @@ async function renderPdfPagesAndCrop(
 
     const arrayBuffer = await pdfFile.arrayBuffer()
     const pdf = await pdfjs.getDocument({ data: arrayBuffer }).promise
-    const maxPages = Math.min(pdf.numPages, 20)
-
-    const pageCanvases = new Map<number, HTMLCanvasElement>()
+    const maxPages = Math.min(pdf.numPages, 12)
 
     for (let p = 1; p <= maxPages; p++) {
       const page = await pdf.getPage(p)
-      const viewport = page.getViewport({ scale: 1.8 })
+      const viewport = page.getViewport({ scale: 1.4 })
       const canvas = document.createElement('canvas')
       canvas.width = viewport.width
       canvas.height = viewport.height
       const ctx = canvas.getContext('2d')
       if (!ctx) continue
       await page.render({ canvasContext: ctx, viewport }).promise
+
+      const textContent = await page.getTextContent()
+      const text = textContent.items
+        .map((it: any) => ('str' in it ? it.str : ''))
+        .join(' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.76)
       pageCanvases.set(p, canvas)
-      pageImages.set(p, canvas.toDataURL('image/jpeg', 0.82))
-    }
-
-    for (let idx = 0; idx < rawItems.length; idx++) {
-      const item = rawItems[idx]
-      const pageNum = item.page_number || 1
-      const sourceCanvas = pageCanvases.get(pageNum)
-      if (!sourceCanvas) continue
-
-      const box = item.image_box
-      const cropCanvas = document.createElement('canvas')
-      const ctx = cropCanvas.getContext('2d')
-      if (!ctx) continue
-
-      if (box && box.length === 4) {
-        const [ymin, xmin, ymax, xmax] = box
-        const sx = Math.max(0, Math.floor((xmin / 1000) * sourceCanvas.width))
-        const sy = Math.max(0, Math.floor((ymin / 1000) * sourceCanvas.height))
-        const sw = Math.max(60, Math.floor(((xmax - xmin) / 1000) * sourceCanvas.width))
-        const sh = Math.max(60, Math.floor(((ymax - ymin) / 1000) * sourceCanvas.height))
-        cropCanvas.width = sw
-        cropCanvas.height = sh
-        ctx.drawImage(sourceCanvas, sx, sy, sw, sh, 0, 0, sw, sh)
-      } else {
-        // Fallback: use full page render if bounding box wasn't provided
-        cropCanvas.width = sourceCanvas.width
-        cropCanvas.height = sourceCanvas.height
-        ctx.drawImage(sourceCanvas, 0, 0)
-      }
-
-      const blob: Blob | null = await new Promise((resolve) =>
-        cropCanvas.toBlob((b) => resolve(b), 'image/jpeg', 0.88)
-      )
-      if (blob) {
-        const file = new File([blob], `pdf-item-${idx + 1}.jpg`, { type: 'image/jpeg' })
-        const preview = URL.createObjectURL(file)
-        itemCrops.set(idx, { preview, file })
-      }
+      pageImages.set(p, dataUrl)
+      pagesPayload.push({ pageNumber: p, imageDataUrl: dataUrl, text })
     }
   } catch (err) {
-    console.warn('Browser PDF page render skipped:', err)
+    console.warn('Browser PDF extraction fallback:', err)
   }
 
-  return { pageImages, itemCrops }
+  return { pagesPayload, pageCanvases, pageImages }
+}
+
+async function cropItemsFromCanvases(
+  pageCanvases: Map<number, HTMLCanvasElement>,
+  rawItems: Array<{ page_number?: number; image_box?: [number, number, number, number] | null }>
+): Promise<Map<number, { preview: string; file: File }>> {
+  const itemCrops = new Map<number, { preview: string; file: File }>()
+
+  for (let idx = 0; idx < rawItems.length; idx++) {
+    const item = rawItems[idx]
+    const pageNum = item.page_number || 1
+    const sourceCanvas = pageCanvases.get(pageNum)
+    if (!sourceCanvas) continue
+
+    const box = item.image_box
+    const cropCanvas = document.createElement('canvas')
+    const ctx = cropCanvas.getContext('2d')
+    if (!ctx) continue
+
+    if (box && box.length === 4) {
+      const [ymin, xmin, ymax, xmax] = box
+      const sx = Math.max(0, Math.floor((xmin / 1000) * sourceCanvas.width))
+      const sy = Math.max(0, Math.floor((ymin / 1000) * sourceCanvas.height))
+      const sw = Math.max(60, Math.floor(((xmax - xmin) / 1000) * sourceCanvas.width))
+      const sh = Math.max(60, Math.floor(((ymax - ymin) / 1000) * sourceCanvas.height))
+      cropCanvas.width = sw
+      cropCanvas.height = sh
+      ctx.drawImage(sourceCanvas, sx, sy, sw, sh, 0, 0, sw, sh)
+    } else {
+      cropCanvas.width = sourceCanvas.width
+      cropCanvas.height = sourceCanvas.height
+      ctx.drawImage(sourceCanvas, 0, 0)
+    }
+
+    const blob: Blob | null = await new Promise((resolve) =>
+      cropCanvas.toBlob((b) => resolve(b), 'image/jpeg', 0.88)
+    )
+    if (blob) {
+      const file = new File([blob], `pdf-item-${idx + 1}.jpg`, { type: 'image/jpeg' })
+      const preview = URL.createObjectURL(file)
+      itemCrops.set(idx, { preview, file })
+    }
+  }
+
+  return itemCrops
 }
 
 export function PdfCatalogUploader({ categories }: { categories: CategoryOption[] }) {
   const [pdfFile, setPdfFile] = useState<File | null>(null)
   const [analyzing, setAnalyzing] = useState(false)
+  const [analysisStatus, setAnalysisStatus] = useState('')
   const [warning, setWarning] = useState<string | null>(null)
   const [items, setItems] = useState<ReviewCatalogItem[]>([])
   const [pageThumbnails, setPageThumbnails] = useState<Map<number, string>>(new Map())
@@ -148,23 +163,49 @@ export function PdfCatalogUploader({ categories }: { categories: CategoryOption[
     setWarning(null)
     setSavedNames([])
     setAnalyzing(true)
+    setAnalysisStatus('Rendering PDF pages...')
 
     try {
-      const fd = new FormData()
-      fd.append('file', file)
-
-      const res = await fetch('/api/admin/products/parse-pdf', {
-        method: 'POST',
-        body: fd,
-      })
-      const json = await res.json()
-      if (!res.ok) throw new Error(json.error || 'Failed to parse PDF')
-
-      if (json.warning) setWarning(json.warning)
-
-      const rawItems = Array.isArray(json.items) ? json.items : []
-      const { pageImages, itemCrops } = await renderPdfPagesAndCrop(file, rawItems)
+      const { pagesPayload, pageCanvases, pageImages } = await extractPdfPagesInBrowser(file)
       setPageThumbnails(pageImages)
+
+      const rawItems: any[] = []
+      let batchWarning: string | null = null
+
+      if (pagesPayload.length > 0) {
+        const chunkSize = 3
+        for (let i = 0; i < pagesPayload.length; i += chunkSize) {
+          const chunk = pagesPayload.slice(i, i + chunkSize)
+          const endPage = Math.min(i + chunkSize, pagesPayload.length)
+          setAnalysisStatus(`Analyzing pages ${i + 1}-${endPage} of ${pagesPayload.length} with Groq AI...`)
+
+          const res = await fetch('/api/admin/products/parse-pdf', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ pages: chunk }),
+          })
+          const json = await res.json()
+          if (!res.ok) throw new Error(json.error || 'Failed to parse PDF batch')
+          if (json.warning) batchWarning = json.warning
+          if (Array.isArray(json.items)) rawItems.push(...json.items)
+        }
+      } else {
+        setAnalysisStatus('Uploading PDF for text analysis...')
+        const fd = new FormData()
+        fd.append('file', file)
+        const res = await fetch('/api/admin/products/parse-pdf', {
+          method: 'POST',
+          body: fd,
+        })
+        const json = await res.json()
+        if (!res.ok) throw new Error(json.error || 'Failed to parse PDF')
+        if (json.warning) batchWarning = json.warning
+        if (Array.isArray(json.items)) rawItems.push(...json.items)
+      }
+
+      if (batchWarning) setWarning(batchWarning)
+
+      const itemCrops = await cropItemsFromCanvases(pageCanvases, rawItems)
 
       const mapped: ReviewCatalogItem[] = rawItems.map((item: any, idx: number) => {
         const crop = itemCrops.get(idx)
@@ -216,6 +257,7 @@ export function PdfCatalogUploader({ categories }: { categories: CategoryOption[
       toast.error(err instanceof Error ? err.message : 'PDF analysis failed')
     } finally {
       setAnalyzing(false)
+      setAnalysisStatus('')
     }
   }
 
@@ -372,7 +414,9 @@ export function PdfCatalogUploader({ categories }: { categories: CategoryOption[
           {analyzing ? (
             <>
               <Loader2 className="h-9 w-9 text-primary animate-spin mb-2" />
-              <span className="text-sm font-bold text-foreground">Analyzing PDF Catalog &amp; Cropping Photos...</span>
+              <span className="text-sm font-bold text-foreground">
+                {analysisStatus || 'Analyzing PDF Catalog & Cropping Photos...'}
+              </span>
               <span className="text-xs text-muted-foreground mt-1">Detecting products, categories, prices &amp; HSN codes</span>
             </>
           ) : (
