@@ -87,7 +87,7 @@ export function LiveChatWidget({ profile, userId }: { profile: Profile | null; u
     if (!userId && !guestId) return
     try {
       const qs = guestId ? `&guestSessionId=${encodeURIComponent(guestId)}` : ''
-      const res = await fetch(`/api/messages?_t=${Date.now()}${qs}`)
+      const res = await fetch(`/api/messages?_t=${Date.now()}${qs}`, { cache: 'no-store' })
       if (!res.ok) return
       const data = await res.json()
       if (Array.isArray(data.messages) && data.messages.length > 0) {

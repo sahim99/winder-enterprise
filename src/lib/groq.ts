@@ -38,7 +38,15 @@ async function singleGroqRequest(options: {
   temperature: number
   maxTokens: number
   useJsonFormat: boolean
+  fastMode: boolean
 }): Promise<{ ok: boolean; status: number; content?: string; errText?: string }> {
+  const reasoningPatch =
+    options.fastMode && options.model.startsWith('qwen/')
+      ? { reasoning_effort: 'none' }
+      : options.fastMode && options.model.startsWith('openai/gpt-oss')
+      ? { reasoning_effort: 'low' }
+      : {}
+
   const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
     headers: {
@@ -51,6 +59,7 @@ async function singleGroqRequest(options: {
       messages: options.messages,
       temperature: options.temperature,
       max_tokens: options.maxTokens,
+      ...reasoningPatch,
       ...(options.useJsonFormat ? { response_format: { type: 'json_object' } } : {}),
     }),
   })
@@ -73,6 +82,7 @@ export async function callGroqChat(options: {
   temperature?: number
   maxTokens?: number
   jsonMode?: boolean
+  fastMode?: boolean
 }): Promise<string> {
   const apiKey = process.env.GROQ_API_KEY?.trim()
   if (!apiKey) {
@@ -82,6 +92,7 @@ export async function callGroqChat(options: {
   const hasImages = options.messages.some((m) => Array.isArray(m.content))
   const temperature = options.temperature ?? 0.2
   const maxTokens = options.maxTokens ?? 1800
+  const fastMode = options.fastMode ?? true
 
   const candidates = options.model
     ? [options.model, ...TEXT_MODEL_FALLBACKS.filter((m) => m !== options.model)]
@@ -101,6 +112,7 @@ export async function callGroqChat(options: {
       temperature,
       maxTokens,
       useJsonFormat,
+      fastMode,
     })
 
     if (attempt.ok && attempt.content) {
@@ -118,6 +130,7 @@ export async function callGroqChat(options: {
         temperature,
         maxTokens,
         useJsonFormat: false,
+        fastMode,
       })
       if (relaxed.ok && relaxed.content) {
         return relaxed.content

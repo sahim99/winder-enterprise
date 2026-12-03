@@ -69,17 +69,51 @@ export async function POST(request: NextRequest) {
 
     const supabase = await createServiceClient()
 
-    let sessionKey = guestSessionId ? `guest:${guestSessionId}` : ''
+    const sessionKey = user ? `user:${user.id}` : guestSessionId ? `guest:${guestSessionId}` : ''
+    if (!sessionKey) {
+      return NextResponse.json({ error: 'Session ID required' }, { status: 400 })
+    }
+
     let resolvedName = customerName?.trim() || 'Website Visitor'
     let resolvedPhone = phone?.trim() || null
 
+    // Fetch profile, existing thread, store info, catalog, and orders in a SINGLE parallel round-trip
+    const [profileRes, threadRes, shopRes, catalogRes, ordersRes] = await Promise.all([
+      user
+        ? supabase.from('profiles').select('name, phone').eq('id', user.id).single()
+        : Promise.resolve({ data: null }),
+      (supabase as any)
+        .from('chat_threads')
+        .select('ai_paused, needs_admin, unread_admin_count')
+        .eq('session_key', sessionKey)
+        .single(),
+      !forceEscalate
+        ? supabase
+            .from('shop_gst_settings')
+            .select('shop_name, address, city, state, phone, whatsapp_number, email, tax_inclusive')
+            .eq('id', 1)
+            .single()
+        : Promise.resolve({ data: null }),
+      !forceEscalate
+        ? supabase
+            .from('products')
+            .select('id, name, slug, price, stock, description, images, hsn_code, gst_rate, categories(name, slug)')
+            .eq('is_published', true)
+            .order('created_at', { ascending: false })
+            .limit(60)
+        : Promise.resolve({ data: [] as any[] }),
+      !forceEscalate && user
+        ? supabase
+            .from('orders')
+            .select('id, invoice_no, status, total, created_at, city, state')
+            .eq('user_id', user.id)
+            .order('created_at', { ascending: false })
+            .limit(5)
+        : Promise.resolve({ data: [] as any[] }),
+    ])
+
+    const profile = profileRes?.data as { name?: string; phone?: string } | null
     if (user) {
-      sessionKey = `user:${user.id}`
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('name, phone')
-        .eq('id', user.id)
-        .single()
       resolvedName =
         profile?.name ||
         (user.user_metadata?.name as string | undefined) ||
@@ -88,24 +122,10 @@ export async function POST(request: NextRequest) {
       resolvedPhone = resolvedPhone || profile?.phone || null
     }
 
-    if (!sessionKey) {
-      return NextResponse.json({ error: 'Session ID required' }, { status: 400 })
-    }
+    const existingThread: { ai_paused?: boolean; needs_admin?: boolean; unread_admin_count?: number } | null =
+      threadRes?.data ?? null
 
-    // Check if an admin has taken over this conversation
-    let existingThread: { ai_paused?: boolean; needs_admin?: boolean; unread_admin_count?: number } | null = null
-    try {
-      const { data: thread } = await (supabase as any)
-        .from('chat_threads')
-        .select('ai_paused, needs_admin, unread_admin_count')
-        .eq('session_key', sessionKey)
-        .single()
-      existingThread = thread
-    } catch {
-      // Migration 0009 might not be applied yet; continue gracefully
-    }
-
-    // Persist incoming customer message helper
+    // Persist incoming customer message + AI reply in parallel
     const saveMessages = async (
       aiReplyText: string | null,
       metadata: Record<string, unknown> | null,
@@ -113,16 +133,18 @@ export async function POST(request: NextRequest) {
       summary: string | null
     ) => {
       try {
-        await (supabase as any).from('chat_messages').insert({
-          user_id: user?.id ?? null,
-          session_key: sessionKey,
-          sender_type: 'customer',
-          message: message.trim(),
-          is_read: !escalated,
-        })
+        const rowsToInsert: Array<Record<string, unknown>> = [
+          {
+            user_id: user?.id ?? null,
+            session_key: sessionKey,
+            sender_type: 'customer',
+            message: message.trim(),
+            is_read: !escalated,
+          },
+        ]
 
         if (aiReplyText) {
-          await (supabase as any).from('chat_messages').insert({
+          rowsToInsert.push({
             user_id: user?.id ?? null,
             session_key: sessionKey,
             sender_type: 'ai',
@@ -137,22 +159,28 @@ export async function POST(request: NextRequest) {
             ? Number(existingThread?.unread_admin_count || 0) + 1
             : Number(existingThread?.unread_admin_count || 0)
 
-        await (supabase as any).from('chat_threads').upsert(
-          {
-            session_key: sessionKey,
-            user_id: user?.id ?? null,
-            customer_name: resolvedName,
-            phone: resolvedPhone,
-            needs_admin: escalated || Boolean(existingThread?.needs_admin),
-            ai_paused: escalated || Boolean(existingThread?.ai_paused),
-            escalation_summary: summary || undefined,
-            last_message: aiReplyText || message.trim(),
-            last_message_at: new Date().toISOString(),
-            unread_admin_count: nextUnread,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: 'session_key' }
-        )
+        const [{ error: insertErr }, { error: upsertErr }] = await Promise.all([
+          (supabase as any).from('chat_messages').insert(rowsToInsert),
+          (supabase as any).from('chat_threads').upsert(
+            {
+              session_key: sessionKey,
+              user_id: user?.id ?? null,
+              customer_name: resolvedName,
+              phone: resolvedPhone,
+              needs_admin: escalated || Boolean(existingThread?.needs_admin),
+              ai_paused: escalated || Boolean(existingThread?.ai_paused),
+              escalation_summary: summary || undefined,
+              last_message: aiReplyText || message.trim(),
+              last_message_at: new Date().toISOString(),
+              unread_admin_count: nextUnread,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'session_key' }
+          ),
+        ])
+
+        if (insertErr) console.error('Chat message insert error:', insertErr)
+        if (upsertErr) console.error('Chat thread upsert error:', upsertErr)
       } catch (err) {
         console.warn('Chat persistence skipped:', err)
       }
@@ -188,29 +216,10 @@ export async function POST(request: NextRequest) {
       })
     }
 
-    // Load live store context from Supabase
     const keywords = extractKeywords(message)
-    const [{ data: shop }, { data: allProducts }, { data: userOrders }] = await Promise.all([
-      supabase
-        .from('shop_gst_settings')
-        .select('shop_name, address, city, state, phone, whatsapp_number, email, tax_inclusive')
-        .eq('id', 1)
-        .single(),
-      supabase
-        .from('products')
-        .select('id, name, slug, price, stock, description, images, hsn_code, gst_rate, categories(name, slug)')
-        .eq('is_published', true)
-        .order('created_at', { ascending: false })
-        .limit(80),
-      user
-        ? supabase
-            .from('orders')
-            .select('id, invoice_no, status, total, created_at, city, state')
-            .eq('user_id', user.id)
-            .order('created_at', { ascending: false })
-            .limit(5)
-        : Promise.resolve({ data: [] as any[] }),
-    ])
+    const shop = shopRes?.data as any
+    const allProducts = catalogRes?.data as any[]
+    const userOrders = ordersRes?.data as any[]
 
     const catalog = (allProducts as any[]) ?? []
     const matchedProducts =
@@ -221,7 +230,7 @@ export async function POST(request: NextRequest) {
           })
         : catalog.slice(0, 8)
 
-    const contextProducts = (matchedProducts.length > 0 ? matchedProducts : catalog).slice(0, 18)
+    const contextProducts = (matchedProducts.length > 0 ? matchedProducts : catalog).slice(0, 12)
 
     const catalogText = contextProducts
       .map(
@@ -257,7 +266,7 @@ ${ordersText}
 
 Instructions:
 1. Reply in the same language as the customer (English, Hindi, or Hinglish), concise, polite, and helpful.
-2. When recommending products, include up to 3 exact product IDs in "recommended_product_ids".
+2. When recommending products, include up to 3 exact product IDs in "recommended_product_ids", and NEVER write raw UUID strings inside "reply" text.
 3. Set "escalate_to_admin": true ONLY when the customer asks for: custom furniture sizes/designs, bulk/wholesale/B2B discount negotiation, order cancellation/return/refund, damaged item complaint, delivery date commitment outside standard info, or explicitly asks to talk to the owner/human.
 4. If escalating, write a crisp 1-line "escalation_summary" for the shop owner.
 
@@ -275,12 +284,13 @@ Return ONLY valid JSON:
       model: GROQ_TEXT_MODEL,
       messages: [
         { role: 'system', content: systemPrompt },
-        ...history.slice(-8).map((m) => ({ role: m.role, content: m.content })),
+        ...history.slice(-6).map((m) => ({ role: m.role, content: m.content })),
         { role: 'user', content: message },
       ],
       jsonMode: true,
       temperature: 0.25,
-      maxTokens: 900,
+      maxTokens: 450,
+      fastMode: true,
     })
 
     const aiParsed = parseJsonSafe(aiRaw) || {
