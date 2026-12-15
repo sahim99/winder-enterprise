@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
+import { ArrowLeft } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -72,7 +73,15 @@ export default function RegisterPage() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-muted/20 px-4">
       <Card className="w-full max-w-sm border border-border/60 shadow-lg">
-        <CardHeader className="text-center pb-2">
+        <CardHeader className="text-center pb-2 relative">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors self-start mb-2"
+            aria-label="Go back"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back
+          </Link>
           <Link href="/" className="text-2xl font-bold tracking-tighter text-foreground mb-4 block">
             Winder <span className="font-light text-muted-foreground">Enterprise</span>
           </Link>

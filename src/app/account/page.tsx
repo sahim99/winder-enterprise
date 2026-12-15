@@ -155,6 +155,33 @@ export default async function AccountPage() {
 
       {/* Recently Viewed Products strip */}
       <RecentlyViewed />
+
+      {/* Showroom, Offers & Legal (quick access for mobile & app users) */}
+      <div className="space-y-3 pt-4 border-t border-border/40">
+        <h3 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
+          Showroom, Offers &amp; Legal
+        </h3>
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 text-sm">
+          <Link href="/shop-details" className="px-3.5 py-2.5 rounded-xl border border-border/50 bg-card hover:bg-muted/50 transition-colors font-medium text-foreground">
+            Visit Showroom
+          </Link>
+          <Link href="/showroom" className="px-3.5 py-2.5 rounded-xl border border-border/50 bg-card hover:bg-muted/50 transition-colors font-medium text-foreground">
+            3D Showroom
+          </Link>
+          <Link href="/offers" className="px-3.5 py-2.5 rounded-xl border border-border/50 bg-card hover:bg-muted/50 transition-colors font-medium text-foreground">
+            Special Offers
+          </Link>
+          <Link href="/account/support" className="px-3.5 py-2.5 rounded-xl border border-border/50 bg-card hover:bg-muted/50 transition-colors font-medium text-foreground">
+            Customer Support
+          </Link>
+          <Link href="/privacy" className="px-3.5 py-2.5 rounded-xl border border-border/50 bg-card hover:bg-muted/50 transition-colors font-medium text-muted-foreground hover:text-foreground">
+            Privacy Policy
+          </Link>
+          <Link href="/terms" className="px-3.5 py-2.5 rounded-xl border border-border/50 bg-card hover:bg-muted/50 transition-colors font-medium text-muted-foreground hover:text-foreground">
+            Terms of Service
+          </Link>
+        </div>
+      </div>
     </div>
   )
 }

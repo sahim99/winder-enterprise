@@ -36,7 +36,7 @@ export default async function ProductsPage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-background">
-      <div className="mx-auto max-w-7xl w-full px-4 sm:px-6 lg:px-8 pt-8 sm:pt-12 pb-16 flex-1">
+      <div className="mx-auto max-w-7xl w-full px-4 sm:px-6 lg:px-8 pt-5 sm:pt-6 pb-12 flex-1">
         <Suspense fallback={<div className="h-96 rounded-3xl bg-secondary/60 animate-pulse" />}>
           <CatalogExplorer products={products} categories={categories} />
         </Suspense>

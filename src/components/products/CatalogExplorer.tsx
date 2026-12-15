@@ -120,9 +120,9 @@ export function CatalogExplorer({
     : 'All Collections'
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {/* Editorial Header & Inline Controls */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 pb-6 border-b border-border/70">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-4 border-b border-border/70">
         <div className="space-y-2">
           <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-walnut dark:text-champagne">
             Curated Catalogue · {filteredProducts.length} {filteredProducts.length === 1 ? 'Piece' : 'Pieces'}
