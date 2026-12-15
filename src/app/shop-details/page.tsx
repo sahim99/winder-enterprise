@@ -62,7 +62,8 @@ export default async function ShopDetailsPage() {
     email: settings?.email || 'winderenterprise.admin@gmail.com',
   }
 
-  const mapsUrl = 'https://www.google.com/maps/place/Winder+Furniture/@24.4291678,88.0322018,17z'
+  const mapsUrl =
+    'https://www.google.com/maps/place/Winder+Furniture/@24.429168,88.034777,15z/data=!4m6!3m5!1s0x39fa37365308b259:0x5c1cf9ce079ce08e!8m2!3d24.4291678!4d88.0347767!16s%2Fg%2F11gg_zc58c?hl=en&entry=ttu'
   const cleanWhatsapp = shop.whatsapp.replace(/[^0-9]/g, '').slice(-10)
 
   // Genuine verified showroom assets + distinct category displays
