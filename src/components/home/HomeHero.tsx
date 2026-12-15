@@ -3,39 +3,52 @@
 import { useState, useEffect } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { ChevronLeft, ChevronRight, Sparkles } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { ChevronLeft, ChevronRight, ArrowRight, Pause, Play } from 'lucide-react'
 
 const SLIDES = [
   {
-    title: 'Solid Teak Wood Furniture',
-    subtitle: 'Handcrafted in Jangipur. Built for Generations.',
-    tag: '15% Off Monsoon Sale',
-    image: 'https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?q=80&w=1600&auto=format&fit=crop',
+    eyebrow: 'Signature Woodwork',
+    headlineTop: 'Make room for a',
+    headlineAccent: 'beautiful life.',
+    image:
+      'https://images.unsplash.com/photo-1616486338812-3dadae4b4ace?q=80&w=1800&auto=format&fit=crop',
+    alt: 'Warm olive sofa and travertine coffee table in a sunlit modern living room',
   },
   {
-    title: 'Smart Home Appliances',
-    subtitle: 'Flagship Climate Control and Premium Entertainment Systems.',
-    tag: 'Free Local Delivery',
-    image: 'https://images.unsplash.com/photo-1556911220-e15b29be8c8f?q=80&w=1600&auto=format&fit=crop',
+    eyebrow: 'Winder Enterprise',
+    headlineTop: 'Make room for a',
+    headlineAccent: 'beautiful life.',
+    image:
+      'https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?q=80&w=1800&auto=format&fit=crop',
+    alt: 'Curated timber dining and living interior with natural light',
   },
   {
-    title: 'Jangipur Legacy Woodworks',
-    subtitle: 'Meticulous Mortise & Tenon Joinery with Professional Assembly.',
-    tag: 'Zero Installation Fee',
-    image: 'https://images.unsplash.com/photo-1540555700478-4be289fbecef?q=80&w=1600&auto=format&fit=crop',
-  }
+    eyebrow: 'Quiet Sanctuary',
+    headlineTop: 'Make room for a',
+    headlineAccent: 'beautiful life.',
+    image:
+      'https://images.unsplash.com/photo-1616594039964-ae9021a400a0?q=80&w=1800&auto=format&fit=crop',
+    alt: 'Warm upholstered bedroom suite crafted for serene living',
+  },
 ]
 
 export function HomeHero() {
   const [active, setActive] = useState(0)
+  const [userPaused, setUserPaused] = useState(false)
+  const [hovered, setHovered] = useState(false)
+
+  const isPaused = userPaused || hovered
 
   useEffect(() => {
+    if (isPaused) return
+    if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      return
+    }
     const timer = setInterval(() => {
       setActive((prev) => (prev + 1) % SLIDES.length)
-    }, 6000)
+    }, 6500)
     return () => clearInterval(timer)
-  }, [])
+  }, [isPaused])
 
   function prevSlide() {
     setActive((prev) => (prev - 1 + SLIDES.length) % SLIDES.length)
@@ -46,86 +59,116 @@ export function HomeHero() {
   }
 
   return (
-    <section className="relative w-full h-[260px] sm:h-[320px] md:h-[380px] bg-gray-900 overflow-hidden flex items-center justify-center">
-
-      {/* Background Slides */}
+    <section
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      className="relative w-full h-[360px] sm:h-[320px] md:h-[clamp(280px,33svh,340px)] bg-[#20231E] overflow-hidden"
+    >
+      {/* Background Photography Slides */}
       {SLIDES.map((slide, idx) => (
-        <div 
-          key={idx}
-          className={`absolute inset-0 transition-opacity duration-1000 ease-in-out ${
-            idx === active ? 'opacity-100 z-10' : 'opacity-0 z-0'
+        <div
+          key={slide.image}
+          style={{ transitionTimingFunction: 'cubic-bezier(0.23, 1, 0.32, 1)' }}
+          className={`absolute inset-0 transition-[opacity,transform] duration-700 ${
+            idx === active ? 'opacity-100 scale-100 z-10' : 'opacity-0 scale-[1.02] z-0 pointer-events-none'
           }`}
         >
-          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent z-10" />
-          <Image 
-             src={slide.image}
-             alt={slide.title}
-             fill
-             className="object-cover"
-             sizes="100vw"
-             priority={idx === 0}
+          <Image
+            src={slide.image}
+            alt={slide.alt}
+            fill
+            className="object-cover object-center"
+            sizes="100vw"
+            priority={idx === 0}
+            loading={idx === 0 ? 'eager' : 'lazy'}
           />
+          {/* Light left-side editorial scrim preserving natural room brightness */}
+          <div className="absolute inset-0 bg-gradient-to-r from-[#1A1E16]/75 via-[#1A1E16]/30 to-transparent" />
         </div>
       ))}
 
-      {/* Hero Content Overlay */}
-      <div className="relative z-20 max-w-4xl mx-auto px-4 text-center space-y-2.5 sm:space-y-4 text-white">
-        
-        {/* Banner Tag */}
-        <div className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-primary/20 text-primary-foreground border border-white/10 text-[10px] sm:text-xs font-bold uppercase tracking-wider">
-          <Sparkles className="h-3 w-3" />
-          {SLIDES[active].tag}
-        </div>
-
-        {/* Slided Titles */}
-        <div className="space-y-1 sm:space-y-2">
-          <h1 className="text-2xl sm:text-4xl md:text-5xl font-extrabold tracking-tight leading-tight drop-shadow-md">
-            {SLIDES[active].title}
-          </h1>
-          <p className="text-xs sm:text-sm md:text-base text-white/90 max-w-xl mx-auto font-medium line-clamp-1 sm:line-clamp-2">
-            {SLIDES[active].subtitle}
+      {/* Compact Rebalanced Foreground Content */}
+      <div className="relative z-20 mx-auto max-w-[1440px] h-full px-4 sm:px-6 lg:px-12 flex flex-col justify-center">
+        <div className="max-w-lg space-y-3 sm:space-y-3.5 text-[#F7F5F0]">
+          <p className="animate-fade-in-up text-[10px] sm:text-[11px] font-medium uppercase tracking-[0.26em] text-[#E6DFD2]">
+            {SLIDES[active].eyebrow}
           </p>
-        </div>
 
-        {/* CTA Button */}
-        <div className="pt-1">
-          <Link href="/products" className="inline-flex items-center justify-center h-9 px-6 sm:h-10 sm:px-7 rounded-full bg-primary text-primary-foreground font-bold hover:bg-primary/90 transition-all text-xs sm:text-sm uppercase tracking-wider shadow-lg hover:scale-105 active:scale-95">
-            Shop Now
-          </Link>
-        </div>
+          <h1 className="animate-fade-in-up delay-100 font-serif text-4xl sm:text-[46px] lg:text-[54px] font-medium tracking-tight leading-[1.03] text-[#F7F5F0]">
+            {SLIDES[active].headlineTop}
+            <br />
+            <span className="italic font-normal">{SLIDES[active].headlineAccent}</span>
+          </h1>
 
+          <div className="animate-fade-in-up delay-200 flex flex-wrap items-center gap-2.5 pt-1">
+            <Link
+              href="/products"
+              className="btn-press inline-flex items-center gap-2 h-10 px-5 rounded-full bg-[#687A2B] hover:bg-[#586823] text-[#F7F5F0] text-xs font-semibold tracking-wide shadow-xs"
+            >
+              Explore Collection <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+
+            <a
+              href="#shop-by-room"
+              className="btn-press inline-flex items-center justify-center h-10 px-5 rounded-full bg-black/25 hover:bg-black/40 backdrop-blur-xs border border-white/45 text-white text-xs font-medium tracking-wide"
+            >
+              Find Your Style
+            </a>
+          </div>
+        </div>
       </div>
 
-      {/* Manual Slides Navigation */}
-      <button 
-        onClick={prevSlide}
-        className="absolute left-4 top-1/2 -translate-y-1/2 z-30 p-2 rounded-full bg-black/25 hover:bg-black/40 text-white backdrop-blur-sm transition-all focus:outline-none hidden sm:flex"
-        aria-label="Previous slide"
-      >
-        <ChevronLeft className="h-5 w-5" />
-      </button>
-      <button 
-        onClick={nextSlide}
-        className="absolute right-4 top-1/2 -translate-y-1/2 z-30 p-2 rounded-full bg-black/25 hover:bg-black/40 text-white backdrop-blur-sm transition-all focus:outline-none hidden sm:flex"
-        aria-label="Next slide"
-      >
-        <ChevronRight className="h-5 w-5" />
-      </button>
+      {/* Compact Bottom Controls Row */}
+      <div className="absolute bottom-2.5 left-0 right-0 z-30">
+        <div className="mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-12 flex items-center justify-between">
+          <div className="flex items-center gap-1" role="tablist" aria-label="Hero showcase slides">
+            {SLIDES.map((_, idx) => (
+              <button
+                key={idx}
+                type="button"
+                role="tab"
+                aria-selected={idx === active}
+                aria-label={`View hero slide ${idx + 1}`}
+                onClick={() => setActive(idx)}
+                className="h-7 px-1 flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 rounded-full"
+              >
+                <span
+                  className={`h-1.5 rounded-full transition-all duration-300 ${
+                    idx === active ? 'w-6 bg-[#F7F5F0]' : 'w-1.5 bg-[#F7F5F0]/45 hover:bg-[#F7F5F0]/75'
+                  }`}
+                />
+              </button>
+            ))}
+          </div>
 
-      {/* Indicator dots */}
-      <div className="absolute bottom-3 left-0 right-0 z-30 flex justify-center gap-1.5">
-        {SLIDES.map((_, idx) => (
-          <button 
-            key={idx}
-            onClick={() => setActive(idx)}
-            className={`h-1.5 rounded-full transition-all duration-300 ${
-              idx === active ? 'w-6 bg-primary' : 'w-1.5 bg-white/40'
-            }`}
-            aria-label={`Slide ${idx + 1}`}
-          />
-        ))}
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setUserPaused((p) => !p)}
+              aria-label={userPaused ? 'Resume hero slideshow' : 'Pause hero slideshow'}
+              className="btn-press h-8 w-8 rounded-full bg-black/30 hover:bg-black/50 backdrop-blur-xs border border-white/25 text-white flex items-center justify-center cursor-pointer"
+            >
+              {userPaused ? <Play className="h-3 w-3" /> : <Pause className="h-3 w-3" />}
+            </button>
+            <button
+              type="button"
+              onClick={prevSlide}
+              aria-label="Previous slide"
+              className="btn-press h-8 w-8 rounded-full bg-black/30 hover:bg-black/50 backdrop-blur-xs border border-white/25 text-white flex items-center justify-center cursor-pointer"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={nextSlide}
+              aria-label="Next slide"
+              className="btn-press h-8 w-8 rounded-full bg-black/30 hover:bg-black/50 backdrop-blur-xs border border-white/25 text-white flex items-center justify-center cursor-pointer"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
       </div>
-
     </section>
   )
 }

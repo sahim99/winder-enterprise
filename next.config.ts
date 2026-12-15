@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  experimental: {
+    viewTransition: true,
+  },
   images: {
     formats: ['image/avif', 'image/webp'],
     deviceSizes: [360, 440, 640, 750, 828, 1080, 1200, 1920],

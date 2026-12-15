@@ -2,20 +2,21 @@ import { Skeleton } from '@/components/ui/skeleton'
 
 export default function ProductsLoading() {
   return (
-    <div className="bg-muted/10 min-h-[calc(100vh-4rem)] pt-4 md:pt-8 pb-16">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-6">
-        <div className="space-y-2">
-          <Skeleton className="h-8 w-48 rounded-lg" />
-          <Skeleton className="h-4 w-32 rounded-lg" />
+    <div className="bg-background min-h-screen pt-10 pb-16">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 space-y-8">
+        <div className="space-y-2 pb-6 border-b border-border/50">
+          <Skeleton className="h-4 w-36 rounded-full" />
+          <Skeleton className="h-10 w-64 rounded-xl" />
         </div>
-
-        <div className="flex flex-col lg:flex-row gap-6 md:gap-8 items-start">
-          <Skeleton className="hidden lg:block w-64 h-96 rounded-3xl shrink-0" />
-          <div className="flex-1 w-full grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">
-            {[...Array(6)].map((_, i) => (
-              <Skeleton key={i} className="h-80 rounded-3xl" />
-            ))}
-          </div>
+        <div className="flex gap-2 overflow-hidden">
+          {[...Array(6)].map((_, i) => (
+            <Skeleton key={i} className="h-9 w-24 rounded-full shrink-0" />
+          ))}
+        </div>
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
+          {[...Array(8)].map((_, i) => (
+            <Skeleton key={i} className="h-80 rounded-2xl" />
+          ))}
         </div>
       </div>
     </div>

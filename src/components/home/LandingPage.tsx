@@ -5,7 +5,6 @@ import type { Product } from '@/types/supabase'
 import dynamic from 'next/dynamic'
 import MobileShowroom from './MobileShowroom'
 
-// Lazy load the 3D desktop experience (it's heavy, so SSR is false)
 const ScrollShowroom = dynamic(() => import('./ScrollShowroom'), { ssr: false })
 
 interface LandingPageProps {
@@ -15,16 +14,15 @@ interface LandingPageProps {
   essentials?: Product[]
 }
 
-export function LandingPage({ 
-  fashion = [], 
-  furniture = [], 
-  electronics = [], 
-  essentials = [] 
+export function LandingPage({
+  fashion = [],
+  furniture = [],
+  electronics = [],
+  essentials = [],
 }: LandingPageProps) {
   const [isMobile, setIsMobile] = useState<boolean | null>(null)
 
   useEffect(() => {
-    // Check screen width to decide between 3D vs 2D
     const checkMobile = () => {
       setIsMobile(window.innerWidth <= 768)
     }
@@ -33,29 +31,36 @@ export function LandingPage({
     return () => window.removeEventListener('resize', checkMobile)
   }, [])
 
-  // Avoid hydration mismatch by waiting for client-side evaluation
   if (isMobile === null) {
-    return <div className="min-h-screen bg-gray-950" />
+    return (
+      <div className="min-h-[calc(100dvh-6.25rem)] bg-background flex items-center justify-center">
+        <div className="text-center space-y-2">
+          <div className="h-8 w-8 mx-auto rounded-full border-2 border-primary border-t-transparent animate-spin" />
+          <p className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
+            Entering 3D Showroom…
+          </p>
+        </div>
+      </div>
+    )
   }
 
-  // Dual render path
   if (isMobile) {
     return (
-      <MobileShowroom 
-        fashion={fashion} 
-        furniture={furniture} 
-        electronics={electronics} 
-        essentials={essentials} 
+      <MobileShowroom
+        fashion={fashion}
+        furniture={furniture}
+        electronics={electronics}
+        essentials={essentials}
       />
     )
   }
 
   return (
-    <ScrollShowroom 
-      fashion={fashion} 
-      furniture={furniture} 
-      electronics={electronics} 
-      essentials={essentials} 
+    <ScrollShowroom
+      fashion={fashion}
+      furniture={furniture}
+      electronics={electronics}
+      essentials={essentials}
     />
   )
 }

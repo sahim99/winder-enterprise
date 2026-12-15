@@ -85,16 +85,22 @@ export default function AdminMessagesPage() {
   }
 
   useEffect(() => {
-    fetchThreads()
+    const init = setTimeout(() => fetchThreads(), 0)
     const interval = setInterval(fetchThreads, 10000)
-    return () => clearInterval(interval)
+    return () => {
+      clearTimeout(init)
+      clearInterval(interval)
+    }
   }, [])
 
   useEffect(() => {
     if (!activeSessionKey) return
-    fetchMessages(activeSessionKey)
+    const init = setTimeout(() => fetchMessages(activeSessionKey), 0)
     const interval = setInterval(() => fetchMessages(activeSessionKey), 5000)
-    return () => clearInterval(interval)
+    return () => {
+      clearTimeout(init)
+      clearInterval(interval)
+    }
   }, [activeSessionKey])
 
   useEffect(() => {

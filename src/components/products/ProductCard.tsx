@@ -3,38 +3,43 @@
 import React, { useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
-import { Badge } from '@/components/ui/badge'
+import { ShoppingCart, Heart, Eye, Package } from 'lucide-react'
 import { formatPrice } from '@/lib/utils'
 import type { Product } from '@/types/supabase'
 import { toast } from 'sonner'
 import { useCartStore } from '@/store/cart'
 import { useWishlistStore } from '@/store/wishlist'
-import { ShoppingBag, Plus, Heart } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { useQuickViewStore } from '@/components/products/QuickViewModal'
 
 interface ProductCardProps {
   product: Product
   variant?: 'default' | 'compact' | 'shelf'
 }
 
-export function ProductCard({ product, variant = 'default' }: ProductCardProps) {
+export function ProductCard({ product }: ProductCardProps) {
   const [animating, setAnimating] = useState(false)
   const [isAdding, setIsAdding] = useState(false)
 
   const isOutOfStock = product.stock === 0
   const isWishlisted = useWishlistStore((s) => s.isWishlisted(product.id))
   const toggleWishlist = useWishlistStore((s) => s.toggleWishlist)
+  const openQuickView = useQuickViewStore((s) => s.open)
 
   async function handleToggleWishlist(e: React.MouseEvent) {
     e.preventDefault()
     e.stopPropagation()
-
     setAnimating(true)
-    setTimeout(() => setAnimating(false), 450)
+    setTimeout(() => setAnimating(false), 420)
     await toggleWishlist(product.id, product.name)
   }
 
-  const handleAddToCart = (e: React.MouseEvent) => {
+  function handleQuickView(e: React.MouseEvent) {
+    e.preventDefault()
+    e.stopPropagation()
+    openQuickView(product)
+  }
+
+  function handleAddToCart(e: React.MouseEvent) {
     e.preventDefault()
     e.stopPropagation()
     const cartState = useCartStore.getState()
@@ -46,152 +51,99 @@ export function ProductCard({ product, variant = 'default' }: ProductCardProps) 
     setIsAdding(true)
     cartState.addItem(product)
     toast.success('Added to Cart', { description: product.name })
-    setTimeout(() => setIsAdding(false), 400)
-  }
-
-  if (variant === 'compact') {
-    return (
-      <Link href={`/products/${product.slug || product.id}`} className="group block select-none">
-        <div className="bg-card rounded-2xl border border-border/50 overflow-hidden shadow-sm hover:shadow-md transition-all duration-300 hover:-translate-y-1 flex flex-col h-full">
-          {/* Image Container */}
-          <div className="relative aspect-[4/5] sm:aspect-square bg-muted/30 overflow-hidden">
-            {product.images && product.images[0] ? (
-              <Image
-                src={product.images[0]}
-                alt={product.name}
-                fill
-                className="object-cover transition-transform duration-500 group-hover:scale-105"
-                sizes="(max-width: 640px) 180px, 260px"
-              />
-            ) : (
-              <div className="absolute inset-0 flex items-center justify-center text-muted-foreground text-xs">No image</div>
-            )}
-
-            {isOutOfStock && (
-              <div className="absolute inset-0 bg-background/70 backdrop-blur-xs flex items-center justify-center">
-                <Badge variant="secondary" className="text-[10px] font-bold uppercase tracking-wider">Out of stock</Badge>
-              </div>
-            )}
-
-            {/* Wishlist button */}
-            <button 
-              onClick={handleToggleWishlist}
-              className={`absolute top-2 right-2 p-1.5 rounded-full bg-background/90 border border-border/40 shadow-sm transition-all z-10 ${
-                isWishlisted ? 'text-red-500 opacity-100' : 'text-muted-foreground opacity-80 group-hover:opacity-100 hover:text-red-500'
-              } ${animating ? 'animate-heart-pop' : ''}`}
-              aria-label="Add to wishlist"
-            >
-              <Heart className={`h-3.5 w-3.5 ${isWishlisted ? 'fill-current' : ''}`} />
-            </button>
-          </div>
-
-          {/* Details */}
-          <div className="p-2.5 sm:p-3 flex flex-col flex-1 justify-between gap-1.5">
-            <div>
-              {product.categories?.name && (
-                <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider truncate mb-0.5">
-                  {product.categories.name}
-                </p>
-              )}
-              <h3 className="text-xs sm:text-sm font-semibold text-foreground line-clamp-1 group-hover:text-primary transition-colors">
-                {product.name}
-              </h3>
-            </div>
-
-            <div className="flex items-center justify-between pt-1 mt-auto">
-              <span className="text-xs sm:text-sm font-bold text-foreground">
-                {formatPrice(product.price)}
-              </span>
-
-              <button
-                disabled={isAdding || isOutOfStock}
-                onClick={handleAddToCart}
-                className="h-7 w-7 sm:h-8 sm:w-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center hover:opacity-90 active:scale-95 disabled:opacity-50 transition-transform shadow-xs"
-                aria-label="Add to cart"
-              >
-                <Plus className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-              </button>
-            </div>
-          </div>
-        </div>
-      </Link>
-    )
+    setTimeout(() => setIsAdding(false), 350)
   }
 
   return (
-    <Link href={`/products/${product.slug || product.id}`} className="group block select-none">
-      <div className="bg-card rounded-2xl sm:rounded-3xl border border-border/50 overflow-hidden shadow-xs hover:shadow-lg transition-all duration-400 hover:-translate-y-1.5 flex flex-col h-full">
-        {/* Image Frame */}
-        <div className="relative aspect-[4/5] bg-muted/20 overflow-hidden">
+    <article className="editorial-card-hover group rounded-xl bg-card border border-border/75 hover:border-border overflow-hidden flex flex-col h-full">
+      <Link
+        href={`/products/${product.slug || product.id}`}
+        className="flex flex-col flex-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {/* 4:5 Editorial Image Frame */}
+        <div className="relative aspect-[4/5] bg-secondary/45 overflow-hidden">
           {product.images && product.images[0] ? (
             <Image
               src={product.images[0]}
               alt={product.name}
               fill
-              className="object-cover transition-transform duration-700 group-hover:scale-105"
+              loading="lazy"
+              className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
               sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
             />
           ) : (
-            <div className="absolute inset-0 flex items-center justify-center text-muted-foreground text-sm">No image</div>
+            <div className="absolute inset-0 flex flex-col items-center justify-center text-muted-foreground gap-1.5 p-4 text-center bg-gradient-to-br from-secondary to-secondary/60">
+              <Package className="h-7 w-7 opacity-40" aria-hidden="true" />
+              <span className="text-[11px] font-medium tracking-wide">
+                {product.categories?.name || 'Showroom Piece'}
+              </span>
+            </div>
           )}
 
           {isOutOfStock && (
-            <div className="absolute inset-0 bg-background/70 backdrop-blur-xs flex items-center justify-center">
-              <Badge variant="secondary" className="text-xs font-semibold uppercase tracking-wider shadow-sm">Out of stock</Badge>
+            <div className="absolute inset-0 bg-background/70 backdrop-blur-[2px] flex items-center justify-center">
+              <span className="px-3 py-1 rounded-full bg-card border border-border text-[11px] font-semibold uppercase tracking-wider text-foreground">
+                Out of Stock
+              </span>
             </div>
           )}
-          
-          <button 
+
+          {/* Top-right Wishlist Heart */}
+          <button
+            type="button"
             onClick={handleToggleWishlist}
-            className={`absolute top-2.5 right-2.5 sm:top-3 sm:right-3 p-2 rounded-full bg-background/90 border border-border/40 shadow-sm transition-all z-10 ${
-              isWishlisted ? 'text-red-500 opacity-100' : 'text-muted-foreground opacity-90 group-hover:opacity-100 hover:text-red-500'
+            aria-label={isWishlisted ? `Remove ${product.name} from wishlist` : `Add ${product.name} to wishlist`}
+            className={`btn-press absolute top-2.5 right-2.5 z-10 h-9 w-9 rounded-full bg-background/85 backdrop-blur-xs flex items-center justify-center transition-opacity cursor-pointer ${
+              isWishlisted
+                ? 'text-red-500 opacity-100'
+                : 'text-foreground/75 hover:text-red-500 opacity-90 sm:opacity-80 sm:group-hover:opacity-100'
             } ${animating ? 'animate-heart-pop' : ''}`}
-            aria-label="Add to wishlist"
           >
             <Heart className={`h-4 w-4 ${isWishlisted ? 'fill-current' : ''}`} />
           </button>
+
+          {/* Subtle Quick View Pill on Hover (Desktop) */}
+          <button
+            type="button"
+            onClick={handleQuickView}
+            aria-label={`Quick view ${product.name}`}
+            className="btn-press hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-background/90 backdrop-blur-xs text-foreground text-[11px] font-semibold absolute bottom-3 left-3 z-10 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer shadow-xs"
+          >
+            <Eye className="h-3.5 w-3.5" /> Quick View
+          </button>
         </div>
 
-        {/* Card Content */}
-        <div className="p-3.5 sm:p-5 flex flex-col flex-1 gap-2 sm:gap-3">
-          <div>
+        {/* Details & Purchase Action */}
+        <div className="p-3.5 sm:p-4 flex flex-col flex-1 justify-between gap-3">
+          <div className="space-y-1 min-w-0">
+            <h3 className="text-sm sm:text-[15px] font-medium text-foreground line-clamp-2 leading-snug group-hover:text-primary transition-colors">
+              {product.name}
+            </h3>
             {product.categories?.name && (
-              <p className="text-[10px] sm:text-xs font-semibold tracking-wider text-muted-foreground uppercase mb-1 truncate">
+              <p className="text-[11px] text-muted-foreground truncate">
                 {product.categories.name}
               </p>
             )}
-            <h3 className="text-sm sm:text-base font-semibold text-foreground line-clamp-2 leading-snug group-hover:text-primary transition-colors">
-              {product.name}
-            </h3>
           </div>
 
-          <div className="flex items-center justify-between mt-auto pt-1">
-            <span className="text-base sm:text-lg font-bold text-foreground">
+          <div className="flex items-center justify-between gap-2 pt-1 mt-auto">
+            <span className="text-sm sm:text-base font-bold text-foreground tabular-nums">
               {formatPrice(product.price)}
             </span>
-            <button 
+
+            <button
+              type="button"
               disabled={isAdding || isOutOfStock}
               onClick={handleAddToCart}
-              className="sm:hidden h-8 w-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center hover:opacity-90 active:scale-95 disabled:opacity-50 transition-transform shadow-xs"
-              aria-label="Quick add to cart"
+              aria-label={`Add ${product.name} to cart`}
+              className="btn-press h-9 px-3 rounded-lg bg-primary text-primary-foreground text-xs font-medium inline-flex items-center gap-1.5 hover:opacity-90 disabled:opacity-40 cursor-pointer shrink-0"
             >
-              <Plus className="h-4 w-4" />
+              <ShoppingCart className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">{isAdding ? 'Added' : 'Add'}</span>
             </button>
           </div>
-
-          {/* Desktop Full Action Button */}
-          <div className="hidden sm:block pt-1">
-            <Button 
-              disabled={isAdding || isOutOfStock}
-              onClick={handleAddToCart}
-              className="w-full h-9 rounded-xl font-semibold text-xs tracking-wide shadow-xs transition-all active:scale-95 bg-primary text-primary-foreground hover:opacity-90"
-            >
-              <Plus className="h-3.5 w-3.5 mr-1.5" /> 
-              {isAdding ? 'Adding...' : 'Add to Cart'}
-            </Button>
-          </div>
         </div>
-      </div>
-    </Link>
+      </Link>
+    </article>
   )
 }

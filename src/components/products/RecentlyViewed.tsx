@@ -33,39 +33,45 @@ export function RecentlyViewed() {
   if (items.length === 0) return null
 
   return (
-    <div className="space-y-6 mt-16 border-t pt-10">
-      <div className="flex items-center gap-2">
-        <Clock className="h-5 w-5 text-muted-foreground animate-pulse" />
-        <h2 className="text-xl font-bold text-foreground">Recently Viewed</h2>
+    <div className="space-y-6 pt-10 border-t border-border/70">
+      <div className="flex items-center gap-2.5">
+        <Clock className="h-4 w-4 text-walnut dark:text-champagne" aria-hidden="true" />
+        <h2 className="font-serif text-2xl sm:text-3xl font-semibold text-foreground">Recently Viewed</h2>
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         {items.map((item) => (
-          <Link 
-            key={item.slug} 
+          <Link
+            key={item.slug}
             href={`/products/${item.slug}`}
-            className="group flex flex-col rounded-2xl bg-card border border-border/50 overflow-hidden hover:shadow-lg transition-all duration-300 hover:-translate-y-1"
+            className="editorial-card-hover group flex flex-col rounded-2xl bg-card border border-border/75 overflow-hidden"
           >
-            <div className="relative aspect-[4/5] bg-muted/20 w-full overflow-hidden">
+            <div className="relative aspect-[4/3] bg-secondary/50 w-full overflow-hidden">
               {item.imageUrl ? (
-                <Image 
-                  src={item.imageUrl} 
-                  alt={item.name} 
-                  fill 
-                  className="object-cover group-hover:scale-105 transition-transform duration-300"
+                <Image
+                  src={item.imageUrl}
+                  alt={item.name}
+                  fill
+                  className="object-cover group-hover:scale-[1.04] transition-transform duration-500 ease-out"
                   sizes="(max-width: 640px) 50vw, 25vw"
                 />
               ) : (
-                <div className="absolute inset-0 flex items-center justify-center text-xs text-muted-foreground">No Image</div>
+                <div className="absolute inset-0 flex items-center justify-center text-xs text-muted-foreground">
+                  Showroom Piece
+                </div>
               )}
             </div>
-            <div className="p-4 flex-1 flex flex-col justify-between">
+            <div className="p-3.5 flex-1 flex flex-col justify-between gap-1">
               <div>
                 {item.category && (
-                  <span className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground">{item.category}</span>
+                  <span className="text-[10px] uppercase tracking-wider font-medium text-muted-foreground">
+                    {item.category}
+                  </span>
                 )}
-                <h3 className="font-semibold text-sm text-foreground mt-0.5 group-hover:text-primary transition-colors line-clamp-1">{item.name}</h3>
+                <h3 className="font-medium text-sm text-foreground mt-0.5 group-hover:text-primary transition-colors line-clamp-1">
+                  {item.name}
+                </h3>
               </div>
-              <p className="font-bold text-sm text-foreground mt-2">{formatPrice(item.price)}</p>
+              <p className="font-bold text-sm text-foreground tabular-nums mt-1">{formatPrice(item.price)}</p>
             </div>
           </Link>
         ))}

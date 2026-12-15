@@ -1,156 +1,151 @@
 'use client'
 
 import Link from 'next/link'
+import Image from 'next/image'
 import { usePathname } from 'next/navigation'
-import { Lock, Mail, Phone, MapPin, ArrowRight, ShieldCheck, Truck } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { ArrowRight, Mail } from 'lucide-react'
 
-import { useState } from 'react'
-
-const shopLinks = [
-  { label: 'Sofas & Seating', slug: 'sofas' },
-  { label: 'Premium Beds', slug: 'beds' },
-  { label: 'Chairs', slug: 'chairs' },
-  { label: 'Center Tables', slug: 'tables' },
-  { label: 'Wardrobes', slug: 'wardrobes' },
-  { label: 'Dining Sets', slug: 'dining-sets' },
-  { label: 'Office Chairs', slug: 'office-chairs' },
+const SHOP_LINKS = [
+  { label: 'All Products', href: '/products' },
+  { label: 'Furniture', href: '/products?room=furniture' },
+  { label: 'Home Appliances', href: '/products?room=appliances' },
 ]
 
-const customerLinks = [
-  { label: 'My Account', href: '/account' },
-  { label: 'Order History', href: '/account/orders' },
-  { label: 'Track Order', href: '/account/orders' },
-  { label: 'Returns & Refunds', href: '/account/support' },
-  { label: 'Contact Support', href: '/account/support' },
+const EXPLORE_LINKS = [
+  { label: 'Room Inspiration', href: '/#shop-by-room' },
+  { label: 'Collections', href: '/#curated-collections' },
+  { label: 'Complete Looks', href: '/#shop-the-look' },
+  { label: 'Offers', href: '/offers' },
+]
+
+const SUPPORT_LINKS = [
+  { label: 'FAQs & Support', href: '/account/support' },
+  { label: 'Orders & Returns', href: '/account/orders' },
+  { label: 'Account Portal', href: '/account' },
+  { label: 'Privacy Policy', href: '/privacy' },
 ]
 
 export function Footer() {
   const pathname = usePathname()
 
-  // Do not show on admin routes or auth routes where it might be distracting
-  if (pathname.startsWith('/admin') || pathname.startsWith('/login') || pathname.startsWith('/register')) return null
+  if (pathname?.startsWith('/admin') || pathname === '/login' || pathname === '/register') {
+    return null
+  }
 
   return (
-    <footer className="glass-dark text-white pt-16 pb-8 relative z-10 mt-auto">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        
-        {/* Top Section: Newsletter / Tagline */}
-        <div className="flex flex-col md:flex-row items-center justify-between pb-12 border-b border-white/10 gap-6">
-          <div className="max-w-xl text-center md:text-left">
-            <h2 className="text-2xl font-bold tracking-tight mb-2">Join the Winder family.</h2>
-            <p className="text-gray-400 text-sm">Sign up to get the latest on sales, new releases, and expert design advice.</p>
-          </div>
-          <div className="flex flex-col sm:flex-row w-full md:w-auto items-center gap-2">
-            <input 
-              type="email" 
-              placeholder="Enter your email address" 
-              className="bg-white/5 border border-white/10 rounded-full px-4 h-10 text-sm w-full md:w-72 focus:outline-none focus:ring-1 focus:ring-white/30 transition-all placeholder:text-gray-500"
-            />
-            <Button className="rounded-full h-10 px-6 font-semibold bg-white text-black hover:bg-gray-200 transition-colors w-full sm:w-auto shimmer">
-              Subscribe
-            </Button>
-          </div>
-        </div>
-
-        {/* Middle Section: Links */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-12 py-16">
-          
-          {/* Brand */}
-          <div className="space-y-6">
-            <div>
-              <h3 className="text-2xl font-black tracking-tighter text-white">WINDER</h3>
-              <p className="text-xs tracking-[0.2em] text-gray-500 font-bold uppercase mt-1">Enterprise</p>
-            </div>
-            <p className="text-sm text-gray-400 leading-relaxed max-w-xs">
-              Mastercrafted timber furniture and premium smart home appliances. Defining modern living across West Bengal since 2010.
+    <footer className="bg-[#20231E] dark:bg-[#0E100C] text-[#F7F5F0] border-t border-white/10 mt-auto">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-14 lg:py-16">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-10 lg:gap-8 items-start">
+          {/* Column 1: Brand */}
+          <div className="lg:col-span-3 space-y-4">
+            <Link href="/" className="inline-flex items-center gap-2.5">
+              <span className="h-9 w-9 rounded-lg bg-[#D5B98C] text-[#20231E] flex items-center justify-center font-serif text-xl font-bold">
+                W
+              </span>
+              <span className="font-serif text-xl font-semibold tracking-tight text-[#F7F5F0]">
+                Winder Enterprise
+              </span>
+            </Link>
+            <p className="text-xs sm:text-sm text-[#C8C3B8] leading-relaxed max-w-xs">
+              Premium Furniture &amp; Home Appliances. Crafted and curated for West Bengal homes since 2010.
             </p>
+            <a
+              href="mailto:winderenterprise.admin@gmail.com"
+              className="inline-flex items-center gap-2 text-xs text-[#D5B98C] hover:underline"
+            >
+              <Mail className="h-3.5 w-3.5" />
+              winderenterprise.admin@gmail.com
+            </a>
           </div>
 
-          {/* Shop */}
-          <div>
-            <h3 className="text-xs font-bold tracking-[0.15em] uppercase mb-6 text-gray-300">Shop Collection</h3>
-            <ul className="space-y-3 text-sm text-gray-400">
-              {shopLinks.map(cat => (
-                <li key={cat.slug}>
-                  <Link href={`/products?category=${cat.slug}`} className="hover:text-white transition-colors relative group inline-block">
-                    {cat.label}
-                    <span className="absolute -bottom-1 left-0 w-full h-[1px] bg-white scale-x-0 group-hover:scale-x-100 transition-transform origin-left duration-300" />
+          {/* Column 2: Shop */}
+          <div className="lg:col-span-2">
+            <h3 className="text-xs font-semibold uppercase tracking-[0.16em] text-[#D5B98C] mb-4">
+              Shop
+            </h3>
+            <ul className="space-y-2.5 text-sm text-[#D6D1C6]">
+              {SHOP_LINKS.map((item) => (
+                <li key={item.label}>
+                  <Link href={item.href} className="hover:text-white transition-colors">
+                    {item.label}
                   </Link>
                 </li>
               ))}
             </ul>
           </div>
 
-          {/* Customer */}
-          <div>
-            <h3 className="text-xs font-bold tracking-[0.15em] uppercase mb-6 text-gray-300">Customer Care</h3>
-            <ul className="space-y-3 text-sm text-gray-400">
-              {customerLinks.map(link => (
-                <li key={link.label}>
-                  <Link href={link.href} className="hover:text-white transition-colors relative group inline-block">
-                    {link.label}
-                    <span className="absolute -bottom-1 left-0 w-full h-[1px] bg-white scale-x-0 group-hover:scale-x-100 transition-transform origin-left duration-300" />
+          {/* Column 3: Explore */}
+          <div className="lg:col-span-2">
+            <h3 className="text-xs font-semibold uppercase tracking-[0.16em] text-[#D5B98C] mb-4">
+              Explore
+            </h3>
+            <ul className="space-y-2.5 text-sm text-[#D6D1C6]">
+              {EXPLORE_LINKS.map((item) => (
+                <li key={item.label}>
+                  <Link href={item.href} className="hover:text-white transition-colors">
+                    {item.label}
                   </Link>
                 </li>
               ))}
             </ul>
           </div>
 
-          {/* Contact */}
-          <div>
-            <h3 className="text-xs font-bold tracking-[0.15em] uppercase mb-6 text-gray-300">Get in Touch</h3>
-            <ul className="space-y-4 text-sm text-gray-400">
-              <li className="flex items-start gap-3">
-                <MapPin className="h-5 w-5 text-gray-500 shrink-0 mt-0.5" />
-                <span>Jangipur, Murshidabad<br/>West Bengal, India</span>
-              </li>
-              <li className="flex items-center gap-3">
-                <Phone className="h-5 w-5 text-gray-500 shrink-0" />
-                <Link href="/account/support" className="hover:text-white transition-colors">
-                  Customer Support Desk
+          {/* Column 4: Support */}
+          <div className="lg:col-span-2">
+            <h3 className="text-xs font-semibold uppercase tracking-[0.16em] text-[#D5B98C] mb-4">
+              Support
+            </h3>
+            <ul className="space-y-2.5 text-sm text-[#D6D1C6]">
+              {SUPPORT_LINKS.map((item) => (
+                <li key={item.label}>
+                  <Link href={item.href} className="hover:text-white transition-colors">
+                    {item.label}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          {/* Column 5: Compact Visit Our Showroom (Exclusive place for "See Shop Details") */}
+          <div className="lg:col-span-3">
+            <div className="rounded-2xl bg-white/[0.04] border border-white/10 p-4 flex flex-col sm:flex-row lg:flex-col xl:flex-row gap-4 items-start sm:items-center lg:items-start">
+              <div className="flex-1 space-y-2.5 min-w-0">
+                <h3 className="text-sm font-semibold text-white">Visit Our Showroom</h3>
+                <p className="text-xs text-[#C8C3B8] leading-relaxed">
+                  See our collection in person at Jangipur, West Bengal.
+                </p>
+                <Link
+                  href="/shop-details"
+                  className="btn-press inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#D5B98C] text-[#20231E] text-xs font-semibold hover:bg-[#E2CAA3] transition-colors whitespace-nowrap"
+                >
+                  See Shop Details <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
-              </li>
-              <li className="flex items-center gap-3">
-                <Mail className="h-5 w-5 text-gray-500 shrink-0" />
-                <a href="mailto:winderenterprise.admin@gmail.com" className="hover:text-white transition-colors">
-                  winderenterprise.admin@gmail.com
-                </a>
-              </li>
-            </ul>
-            
-            <div className="mt-8">
-              <Link
-                href="/admin/login"
-                className="inline-flex items-center gap-2 text-xs font-medium text-gray-500 hover:text-white transition-colors px-4 py-2 rounded-full border border-white/10 hover:border-white/30 hover:bg-white/5"
-              >
-                <Lock className="h-3.5 w-3.5" />
-                Admin Portal
-              </Link>
+              </div>
+              <div className="relative h-20 w-28 sm:w-24 rounded-xl overflow-hidden border border-white/15 shrink-0">
+                <Image
+                  src="/winder-shop-v3.png"
+                  alt="Winder Enterprise Jangipur Showroom"
+                  fill
+                  className="object-cover"
+                  sizes="112px"
+                />
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Bottom Section: Trust Badges & Copyright */}
-        <div className="border-t border-white/10 pt-8 flex flex-col-reverse lg:flex-row justify-between items-center gap-6">
-          <div className="text-xs text-gray-500 flex flex-col sm:flex-row items-center gap-2 sm:gap-6">
-            <span>© {new Date().getFullYear()} Winder Enterprise. All rights reserved.</span>
-            <div className="flex gap-4">
-              <Link href="/privacy" className="hover:text-white transition-colors">Privacy Policy</Link>
-              <Link href="/terms" className="hover:text-white transition-colors">Terms of Service</Link>
-            </div>
-          </div>
-          
-          <div className="flex flex-wrap justify-center gap-3">
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/5 text-xs text-gray-300 border border-white/10">
-              <Truck className="h-3.5 w-3.5 text-gray-400" /> Cash on Delivery
-            </div>
-            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/5 text-xs text-gray-300 border border-white/10">
-              <ShieldCheck className="h-3.5 w-3.5 text-gray-400" /> Quality Guaranteed
-            </div>
+        {/* Bottom Copyright Bar */}
+        <div className="mt-12 pt-7 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#9C978B]">
+          <span>© {new Date().getFullYear()} Winder Enterprise. All rights reserved.</span>
+          <div className="flex items-center gap-5">
+            <Link href="/privacy" className="hover:text-white transition-colors">
+              Privacy Policy
+            </Link>
+            <Link href="/terms" className="hover:text-white transition-colors">
+              Terms of Service
+            </Link>
           </div>
         </div>
-
       </div>
     </footer>
   )

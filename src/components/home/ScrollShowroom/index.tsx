@@ -1,13 +1,15 @@
 'use client'
 
-import { Suspense, useRef, useState } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame } from '@react-three/fiber'
-import { ScrollControls, useScroll, Preload, Text, Html, Billboard, Float } from '@react-three/drei'
+import { Html, Preload, Text } from '@react-three/drei'
+import { useRouter } from 'next/navigation'
+import { useTheme } from 'next-themes'
 import * as THREE from 'three'
+import { ChevronLeft, ChevronRight, ArrowRight, Package, Sparkles } from 'lucide-react'
 import type { Product } from '@/types/supabase'
+import { formatPrice } from '@/lib/utils'
 import { VirtualShowroomPanel } from '../VirtualShowroomPanel'
-
-// ─── Types ──────────────────────────────────────────────────────────────────
 
 interface ShowroomProps {
   fashion: Product[]
@@ -16,309 +18,724 @@ interface ShowroomProps {
   essentials: Product[]
 }
 
-// ─── Utility ──────────────────────────────────────────────────────────────────
-
-function formatINR(price: number) {
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency', currency: 'INR', maximumFractionDigits: 0,
-  }).format(price)
+interface ZoneConfig {
+  id: string
+  title: string
+  subtitle: string
+  wingZ: number
+  camZ: number
+  catalogHref: string
+  propKind: 'living' | 'bedroom' | 'dining' | 'appliance'
+  products: Product[]
 }
 
-// ─── Scene Layout constants ───────────────────────────────────────────────────
-const TOTAL_PAGES = 7
+// Wide arc spacing so all 4 exhibition cards sit side-by-side cleanly
+const ARC_SLOTS: Array<[number, number]> = [
+  [-4.65, 0.35],
+  [-1.55, -1.15],
+  [1.55, -1.15],
+  [4.65, 0.35],
+]
 
-// Camera Z travel range
-const CAM_Z_START = 12
-const CAM_Z_END = -28
-const CAM_Y = 1.8
+const APPLIANCE_PORTALS = [
+  { name: 'Televisions', desc: '4K Smart & OLED Displays', slug: 'televisions' },
+  { name: 'Refrigerators', desc: 'Frost-Free & Double Door', slug: 'refrigerators' },
+  { name: 'Air Conditioners', desc: 'Inverter Split Climate', slug: 'air-conditioners' },
+  { name: 'Washing Machines', desc: 'Front & Top Load Care', slug: 'washing-machines' },
+]
 
-// ─── CSS Background Layer (DOM-based, fog-immune, always crisp) ───────────────
+// ─── Architectural Props (Clean low-poly silhouettes atop plinths) ────────────
 
-function BgLayer() {
-  const backgrounds = [
-    { src: '/winder-shop-v3.png',          label: 'Exterior',   activeFrom: 0,    activeTo: 0.15  },
-    { src: '/backgrounds/bg_fashion.png',  label: 'Fashion',    activeFrom: 0.14, activeTo: 0.38  },
-    { src: '/backgrounds/bg_furniture.png',label: 'Furniture',  activeFrom: 0.36, activeTo: 0.60  },
-    { src: '/backgrounds/bg_electronics.png', label: 'Electronics', activeFrom: 0.58, activeTo: 0.82 },
-    { src: '/backgrounds/bg_essentials.png',  label: 'Essentials',  activeFrom: 0.80, activeTo: 1.0  },
-  ]
+function SculptureProp({ kind, index }: { kind: ZoneConfig['propKind']; index: number }) {
+  const accent = index % 2 === 0 ? '#343E2C' : '#795D48'
+
+  if (kind === 'living') {
+    return (
+      <group position={[0, 0.32, 0]}>
+        <mesh position={[0, 0.1, 0]}>
+          <boxGeometry args={[0.92, 0.18, 0.48]} />
+          <meshStandardMaterial color={accent} roughness={0.75} />
+        </mesh>
+        <mesh position={[0, 0.25, -0.17]}>
+          <boxGeometry args={[0.92, 0.22, 0.12]} />
+          <meshStandardMaterial color={accent} roughness={0.75} />
+        </mesh>
+        <mesh position={[-0.39, 0.19, 0.02]}>
+          <boxGeometry args={[0.12, 0.18, 0.44]} />
+          <meshStandardMaterial color="#D5B98C" roughness={0.5} metalness={0.2} />
+        </mesh>
+        <mesh position={[0.39, 0.19, 0.02]}>
+          <boxGeometry args={[0.12, 0.18, 0.44]} />
+          <meshStandardMaterial color="#D5B98C" roughness={0.5} metalness={0.2} />
+        </mesh>
+      </group>
+    )
+  }
+
+  if (kind === 'bedroom') {
+    return (
+      <group position={[0, 0.32, 0]}>
+        <mesh position={[0, 0.09, 0.04]}>
+          <boxGeometry args={[0.96, 0.16, 0.72]} />
+          <meshStandardMaterial color="#F7F5F0" roughness={0.8} />
+        </mesh>
+        <mesh position={[0, 0.26, -0.29]}>
+          <boxGeometry args={[1.0, 0.42, 0.08]} />
+          <meshStandardMaterial color="#795D48" roughness={0.6} />
+        </mesh>
+        <mesh position={[-0.24, 0.2, -0.17]}>
+          <boxGeometry args={[0.32, 0.07, 0.18]} />
+          <meshStandardMaterial color={accent} roughness={0.85} />
+        </mesh>
+        <mesh position={[0.24, 0.2, -0.17]}>
+          <boxGeometry args={[0.32, 0.07, 0.18]} />
+          <meshStandardMaterial color={accent} roughness={0.85} />
+        </mesh>
+      </group>
+    )
+  }
+
+  if (kind === 'dining') {
+    return (
+      <group position={[0, 0.32, 0]}>
+        <mesh position={[0, 0.28, 0]}>
+          <cylinderGeometry args={[0.52, 0.52, 0.05, 28]} />
+          <meshStandardMaterial color="#EFECE6" roughness={0.35} />
+        </mesh>
+        <mesh position={[0, 0.14, 0]}>
+          <cylinderGeometry args={[0.13, 0.2, 0.28, 20]} />
+          <meshStandardMaterial color="#795D48" roughness={0.6} />
+        </mesh>
+      </group>
+    )
+  }
 
   return (
-    <div id="showroom-bg-container" style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
-      {backgrounds.map((bg, i) => (
-        <div
-          key={i}
-          style={{
-            position: 'absolute',
-            inset: 0,
-            backgroundImage: `url('${bg.src}')`,
-            backgroundSize: 'cover',
-            backgroundPosition: 'center',
-            opacity: i === 0 ? 1 : 0,
-            transition: 'opacity 0.15s linear',
-            willChange: 'opacity',
-          }}
-        />
-      ))}
-    </div>
+    <group position={[0, 0.32, 0]}>
+      <mesh position={[0, 0.3, 0]}>
+        <boxGeometry args={[0.92, 0.5, 0.05]} />
+        <meshStandardMaterial color="#181B16" roughness={0.2} metalness={0.6} />
+      </mesh>
+      <mesh position={[0, 0.04, 0]}>
+        <boxGeometry args={[0.36, 0.04, 0.2]} />
+        <meshStandardMaterial color="#D5B98C" roughness={0.35} metalness={0.8} />
+      </mesh>
+    </group>
   )
 }
 
-// ─── Camera Controller ────────────────────────────────────────────────────────
+// ─── Interactive Showroom Pedestal ────────────────────────────────────────────
 
-function CameraController() {
-  const scroll = useScroll()
-
-  useFrame(({ camera }) => {
-    const offset = scroll.offset
-    
-    // Update backgrounds manually
-    const bgContainer = document.getElementById('showroom-bg-container')
-    if (bgContainer) {
-      const backgrounds = [
-        { activeFrom: 0,    activeTo: 0.15  },
-        { activeFrom: 0.14, activeTo: 0.38  },
-        { activeFrom: 0.36, activeTo: 0.60  },
-        { activeFrom: 0.58, activeTo: 0.82 },
-        { activeFrom: 0.80, activeTo: 1.0  },
-      ]
-      const FADE_RANGE = 0.08
-      for (let i = 0; i < backgrounds.length; i++) {
-        const bg = backgrounds[i]
-        let opacity = 0
-        if (offset < bg.activeFrom - FADE_RANGE) opacity = 0
-        else if (offset < bg.activeFrom) opacity = (offset - (bg.activeFrom - FADE_RANGE)) / FADE_RANGE
-        else if (offset <= bg.activeTo) opacity = 1
-        else if (offset < bg.activeTo + FADE_RANGE) opacity = 1 - (offset - bg.activeTo) / FADE_RANGE
-        else opacity = 0
-
-        const child = bgContainer.children[i] as HTMLElement
-        if (child) child.style.opacity = opacity.toString()
-      }
-    }
-
-    const z = CAM_Z_START + offset * (CAM_Z_END - CAM_Z_START)
-    camera.position.set(0, CAM_Y, z)
-    camera.lookAt(0, CAM_Y - 0.2, z - 5)
-  })
-
-  return null
-}
-
-// ─── Product Hotspot ──────────────────────────────────────────────────────────
-
-function ProductHotspot({ product, position, onSelect }: {
-  product: Product
+function PedestalCard({
+  position,
+  index,
+  propKind,
+  showCard,
+  product,
+  portal,
+  onSelectProduct,
+  onSelectPortal,
+  isDark,
+}: {
   position: [number, number, number]
-  onSelect: () => void
+  index: number
+  propKind: ZoneConfig['propKind']
+  showCard: boolean
+  product?: Product
+  portal?: (typeof APPLIANCE_PORTALS)[number]
+  onSelectProduct?: (p: Product) => void
+  onSelectPortal?: (slug: string) => void
+  isDark: boolean
 }) {
   const [hovered, setHovered] = useState(false)
-  const groupRef = useRef<THREE.Group>(null)
-  const imageUrl = product.images?.[0] ?? null
-  const price = formatINR(product.price)
+  const ringRef = useRef<THREE.Mesh>(null)
 
-  useFrame(({ clock }) => {
-    if (groupRef.current) {
-      groupRef.current.position.y = position[1] + Math.sin(clock.elapsedTime * 1.5 + position[0]) * 0.06
+  useFrame((_, delta) => {
+    if (ringRef.current) {
+      const target = hovered ? 1.12 : 1.0
+      const next = THREE.MathUtils.damp(ringRef.current.scale.x, target, 10, delta)
+      ringRef.current.scale.setScalar(next)
     }
   })
+
+  const title = product ? product.name : portal?.name || 'Showroom Piece'
+  const subtitle = product
+    ? product.categories?.name || 'Curated Piece'
+    : portal?.desc || 'Smart Appliances'
+  const priceLabel = product ? formatPrice(product.price) : 'Explore →'
+  const imgUrl = product?.images?.[0] || null
+
+  const handleActivate = () => {
+    if (product && onSelectProduct) onSelectProduct(product)
+    else if (portal && onSelectPortal) onSelectPortal(portal.slug)
+  }
 
   return (
     <group
-      ref={groupRef}
       position={position}
-      onPointerOver={(e) => { e.stopPropagation(); setHovered(true); document.body.style.cursor = 'pointer' }}
-      onPointerOut={() => { setHovered(false); document.body.style.cursor = 'auto' }}
-      onClick={(e) => { e.stopPropagation(); onSelect() }}
+      onPointerOver={(e) => {
+        e.stopPropagation()
+        setHovered(true)
+        document.body.style.cursor = 'pointer'
+      }}
+      onPointerOut={() => {
+        setHovered(false)
+        document.body.style.cursor = 'auto'
+      }}
+      onClick={(e) => {
+        e.stopPropagation()
+        handleActivate()
+      }}
     >
-      {/* 3D HTML product card with distanceFactor for true 3D scaling */}
-      <Html center transform distanceFactor={7} zIndexRange={[50, 0]}>
-        <div
-          onClick={(e) => { e.stopPropagation(); onSelect() }}
-          style={{
-            width: '210px',
-            background: 'rgba(255,255,255,0.95)',
-            backdropFilter: 'blur(12px)',
-            borderRadius: '20px',
-            overflow: 'hidden',
-            cursor: 'pointer',
-            border: '1px solid rgba(255,255,255,0.3)',
-            transition: 'all 0.25s cubic-bezier(0.16,1,0.3,1)',
-            transform: hovered ? 'scale(1.08) translateY(-4px)' : 'scale(1)',
-            boxShadow: hovered
-              ? '0 0 0 3px #d4a855, 0 20px 40px rgba(0,0,0,0.6)'
-              : '0 10px 30px rgba(0,0,0,0.4)',
-          }}
-        >
-          {/* Product Image */}
-          <div style={{ height: '170px', background: '#0f172a', overflow: 'hidden', position: 'relative' }}>
-            {imageUrl
-              // eslint-disable-next-line @next/next/no-img-element
-              ? <img src={imageUrl} alt={product.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-              : <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '48px' }}>🛍️</div>
-            }
-            {/* Price badge */}
-            <div style={{
-              position: 'absolute', bottom: '8px', right: '8px',
-              background: '#d4a855', color: '#0f172a',
-              padding: '4px 10px', borderRadius: '10px',
-              fontSize: '13px', fontWeight: 900,
-              boxShadow: '0 2px 8px rgba(0,0,0,0.3)'
-            }}>{price}</div>
-          </div>
-          {/* Product name */}
-          <div style={{ padding: '12px 14px', background: hovered ? '#0f172a' : '#ffffff', transition: 'background 0.2s' }}>
-            <p style={{
-              margin: 0, fontSize: '13px', fontWeight: 800, lineHeight: '1.3',
-              color: hovered ? '#ffffff' : '#0f172a',
-              display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
-            }}>{product.name}</p>
-            <p style={{ margin: '4px 0 0', fontSize: '10px', color: hovered ? '#94a3b8' : '#64748b', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}>Tap to view</p>
-          </div>
-        </div>
-      </Html>
-
-      {/* Invisible hit-test box */}
-      <mesh>
-        <boxGeometry args={[2.5, 3.5, 0.4]} />
-        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+      {/* Plinth Base */}
+      <mesh position={[0, 0.15, 0]}>
+        <cylinderGeometry args={[0.84, 0.9, 0.3, 36]} />
+        <meshStandardMaterial color={isDark ? '#262B22' : '#EDE8DF'} roughness={0.55} />
+      </mesh>
+      <mesh position={[0, 0.305, 0]}>
+        <cylinderGeometry args={[0.85, 0.85, 0.02, 36]} />
+        <meshStandardMaterial color="#D5B98C" roughness={0.3} metalness={0.8} />
       </mesh>
 
-      {/* Floor glow ring */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -1.2, 0]}>
-        <ringGeometry args={[0.6, 1.2, 32]} />
-        <meshBasicMaterial color="#d4a855" transparent opacity={hovered ? 0.6 : 0.18} />
+      {/* Floor Champagne Selection Halo */}
+      <mesh ref={ringRef} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0]}>
+        <ringGeometry args={[0.98, 1.08, 40]} />
+        <meshBasicMaterial color="#D5B98C" transparent opacity={hovered ? 0.9 : 0.25} />
       </mesh>
+
+      {/* Procedural 3D Silhouette Accent cleanly beneath placard */}
+      <SculptureProp kind={propKind} index={index} />
+
+      {/* Product Exhibition Placard (Elevated above sculpture silhouette) */}
+      {showCard && (
+        <Html position={[0, 2.05, 0]} center distanceFactor={7.6} zIndexRange={[20, 0]}>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              handleActivate()
+            }}
+            style={{
+              width: '196px',
+              textAlign: 'left',
+              background: isDark ? 'rgba(28, 32, 24, 0.97)' : 'rgba(255, 255, 255, 0.97)',
+              color: isDark ? '#F4F1EA' : '#20231E',
+              borderRadius: '16px',
+              overflow: 'hidden',
+              border: hovered
+                ? '1.5px solid #D5B98C'
+                : isDark
+                ? '1px solid rgba(244,241,234,0.14)'
+                : '1px solid rgba(32,35,30,0.1)',
+              boxShadow: hovered
+                ? '0 16px 34px rgba(32,35,30,0.24)'
+                : '0 8px 22px rgba(32,35,30,0.14)',
+              transform: hovered ? 'translateY(-4px) scale(1.03)' : 'translateY(0) scale(1)',
+              transition: 'transform 200ms cubic-bezier(0.23, 1, 0.32, 1), border-color 180ms ease, box-shadow 200ms ease',
+              cursor: 'pointer',
+              padding: 0,
+            }}
+          >
+            {product ? (
+              <div
+                style={{
+                  height: '122px',
+                  width: '100%',
+                  background: isDark ? '#252A20' : '#EDE8DF',
+                  position: 'relative',
+                  overflow: 'hidden',
+                }}
+              >
+                {imgUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={imgUrl}
+                    alt={title}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                  />
+                ) : (
+                  <div
+                    style={{
+                      width: '100%',
+                      height: '100%',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '5px',
+                      color: isDark ? '#A8A396' : '#626056',
+                      fontSize: '11px',
+                    }}
+                  >
+                    <Package size={22} strokeWidth={1.5} />
+                    <span>{subtitle}</span>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div
+                style={{
+                  height: '86px',
+                  width: '100%',
+                  background: 'linear-gradient(135deg, #343E2C 0%, #4E5B43 100%)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#D5B98C',
+                }}
+              >
+                <Sparkles size={24} strokeWidth={1.6} />
+              </div>
+            )}
+
+            <div style={{ padding: '11px 12px' }}>
+              <p
+                style={{
+                  margin: 0,
+                  fontSize: '9px',
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.14em',
+                  color: isDark ? '#D5B98C' : '#795D48',
+                  fontWeight: 600,
+                }}
+              >
+                {subtitle}
+              </p>
+              <p
+                style={{
+                  margin: '2px 0 6px',
+                  fontSize: '12.5px',
+                  fontWeight: 600,
+                  lineHeight: 1.25,
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                {title}
+              </p>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                <span style={{ fontSize: '13.5px', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
+                  {priceLabel}
+                </span>
+                <span
+                  style={{
+                    fontSize: '10px',
+                    fontWeight: 600,
+                    padding: '3px 9px',
+                    borderRadius: '999px',
+                    background: '#343E2C',
+                    color: '#F7F5F0',
+                  }}
+                >
+                  Inspect
+                </span>
+              </div>
+            </div>
+          </button>
+        </Html>
+      )}
     </group>
   )
 }
 
-// ─── Department Zone ──────────────────────────────────────────────────────────
+// ─── Architectural Portal Archway (Raised cleanly above exhibition cards) ─────
 
-const ZONE_ICONS: Record<string, string> = {
-  'Living Room & Sofas':        '🛋️',
-  'Bedroom & Dining':          '🛏️',
-  'Televisions & Appliances':   '📺',
-  'Home Decor & Essentials':    '✨',
-}
-
-function DepartmentZone({ name, products, position, onSelect }: {
-  name: string
-  products: Product[]
-  position: [number, number, number]
-  onSelect: (p: Product) => void
-}) {
-  const valid = products.filter(p => p.name && p.price).slice(0, 4)
-  const icon = ZONE_ICONS[name] ?? '🏪'
-
+function GalleryArchway({ z, isDark }: { z: number; isDark: boolean }) {
+  const pillarColor = isDark ? '#252A20' : '#EFECE6'
   return (
-    <group position={position}>
-      {/* Overhead department sign */}
-      <Billboard follow>
-        <Float speed={1} rotationIntensity={0} floatIntensity={0.1}>
-          <group position={[0, 4.2, 0]}>
-            <mesh>
-              <planeGeometry args={[11, 1.5]} />
-              <meshBasicMaterial color="#000000" transparent opacity={0.4} />
-            </mesh>
-            <Text
-              position={[0, 0, 0.01]}
-              fontSize={0.55}
-              color="#d4a855"
-              anchorX="center"
-              anchorY="middle"
-              letterSpacing={0.1}
-            >
-              {`${icon}  ${name.toUpperCase()}`}
-            </Text>
-          </group>
-        </Float>
-      </Billboard>
-
-      {/* Product cards arranged in a staggered 3D walkthrough aisle */}
-      {valid.map((product, i) => {
-        const isLeft = i % 2 === 0
-        const xOff = isLeft ? -2.6 : 2.6
-        const zOff = -i * 2.2
-        return (
-          <ProductHotspot
-            key={product.id}
-            product={product}
-            position={[xOff, 0.2, zOff]}
-            onSelect={() => onSelect(product)}
-          />
-        )
-      })}
+    <group position={[0, 0, z]}>
+      <mesh position={[-6.8, 3.2, 0]}>
+        <boxGeometry args={[0.65, 6.4, 0.8]} />
+        <meshStandardMaterial color={pillarColor} roughness={0.75} />
+      </mesh>
+      <mesh position={[6.8, 3.2, 0]}>
+        <boxGeometry args={[0.65, 6.4, 0.8]} />
+        <meshStandardMaterial color={pillarColor} roughness={0.75} />
+      </mesh>
+      <mesh position={[0, 6.2, 0]}>
+        <boxGeometry args={[14.3, 0.45, 0.9]} />
+        <meshStandardMaterial color="#795D48" roughness={0.65} />
+      </mesh>
+      <mesh position={[0, 5.95, 0]}>
+        <boxGeometry args={[13.6, 0.05, 0.94]} />
+        <meshStandardMaterial color="#D5B98C" roughness={0.3} metalness={0.8} />
+      </mesh>
     </group>
   )
 }
 
-// ─── 3D Scene ─────────────────────────────────────────────────────────────────
+// ─── Full 3D Architectural Gallery Scene (Zero jitter damping) ────────────────
 
-function Scene({ fashion, furniture, electronics, essentials, onSelect }: ShowroomProps & { onSelect: (p: Product) => void }) {
+function GalleryScene({
+  zones,
+  activeZoneIdx,
+  targetCamZ,
+  onSelectProduct,
+  onSelectPortal,
+  isDark,
+}: {
+  zones: ZoneConfig[]
+  activeZoneIdx: number
+  targetCamZ: React.MutableRefObject<number>
+  onSelectProduct: (p: Product) => void
+  onSelectPortal: (slug: string) => void
+  isDark: boolean
+}) {
+  const lookTarget = useRef(new THREE.Vector3(0, 1.75, -1))
+
+  useFrame(({ camera, pointer }, delta) => {
+    const dt = Math.min(delta, 0.05)
+    // Glide smoothly toward targetCamZ with critically damped feel (no spring overshoot/vibration)
+    camera.position.z = THREE.MathUtils.damp(camera.position.z, targetCamZ.current, 6.5, dt)
+
+    // Subtle, heavily damped horizontal parallax only; Y locked to eliminate vertical micro-jitter
+    const subtleX = pointer.x * 0.42
+    camera.position.x = THREE.MathUtils.damp(camera.position.x, subtleX, 3.5, dt)
+    camera.position.y = 2.05
+
+    lookTarget.current.set(0, 1.75, camera.position.z - 9.0)
+    camera.lookAt(lookTarget.current)
+  })
+
+  const bgColor = isDark ? '#141712' : '#EAE4D8'
+
   return (
     <>
-      <color attach="background" args={['#000000']} />
-      
-      <ambientLight intensity={0.8} />
-      <directionalLight position={[0, 10, 5]} intensity={1.2} />
-      
-      <CameraController />
+      <color attach="background" args={[bgColor]} />
+      <fog attach="fog" args={[bgColor, 18, 46]} />
 
-      {/* Department Zones along Z-axis */}
-      <DepartmentZone name="Living Room & Sofas"      products={fashion}     position={[0, 0, 0]}   onSelect={onSelect} />
-      <DepartmentZone name="Bedroom & Dining"          products={furniture}   position={[0, 0, -8]}  onSelect={onSelect} />
-      <DepartmentZone name="Televisions & Appliances" products={electronics} position={[0, 0, -16]} onSelect={onSelect} />
-      <DepartmentZone name="Home Decor & Essentials"  products={essentials}  position={[0, 0, -24]} onSelect={onSelect} />
+      <ambientLight intensity={isDark ? 0.65 : 0.95} color="#FFFDF7" />
+      <hemisphereLight args={['#FFFDF7', isDark ? '#1B1F17' : '#C7BFA9', 0.85]} />
+      <directionalLight position={[6, 12, 8]} intensity={1.15} color="#FFF8EA" />
+
+      {/* Continuous Gallery Limestone Floor */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0, -28]}>
+        <planeGeometry args={[28, 120]} />
+        <meshStandardMaterial color={isDark ? '#1B1F17' : '#DFD8CA'} roughness={0.85} />
+      </mesh>
+
+      {/* Deep Olive Center Gallery Runner */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.004, -28]}>
+        <planeGeometry args={[3.2, 110]} />
+        <meshStandardMaterial color={isDark ? '#273021' : '#343E2C'} roughness={0.92} />
+      </mesh>
+
+      {/* Brass Trim Inlays */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-1.63, 0.006, -28]}>
+        <planeGeometry args={[0.05, 110]} />
+        <meshStandardMaterial color="#D5B98C" roughness={0.3} metalness={0.8} />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[1.63, 0.006, -28]}>
+        <planeGeometry args={[0.05, 110]} />
+        <meshStandardMaterial color="#D5B98C" roughness={0.3} metalness={0.8} />
+      </mesh>
+
+      {[-10, -30, -50, -70].map((z) => (
+        <GalleryArchway key={z} z={z} isDark={isDark} />
+      ))}
+
+      {/* 4 Curated Exhibition Wings */}
+      {zones.map((zone, zoneIdx) => {
+        const isCurrent = zoneIdx === activeZoneIdx
+        const validProducts = zone.products.slice(0, 4)
+        const showAppliancePortals = zone.propKind === 'appliance' && validProducts.length === 0
+
+        return (
+          <group key={zone.id} position={[0, 0, zone.wingZ]}>
+            <pointLight position={[0, 5.5, -1]} intensity={14} distance={18} color="#FFF6E5" />
+
+            {/* High Overhead Architectural Sign — completely clear above the cards */}
+            <Text
+              position={[0, 4.7, -4.5]}
+              fontSize={0.58}
+              color={isDark ? '#F4F1EA' : '#20231E'}
+              anchorX="center"
+              anchorY="middle"
+              letterSpacing={0.14}
+            >
+              {zone.title.toUpperCase()}
+            </Text>
+            <Text
+              position={[0, 4.15, -4.5]}
+              fontSize={0.22}
+              color={isDark ? '#D5B98C' : '#795D48'}
+              anchorX="center"
+              anchorY="middle"
+              letterSpacing={0.08}
+            >
+              {zone.subtitle}
+            </Text>
+
+            {showAppliancePortals
+              ? APPLIANCE_PORTALS.map((portal, i) => {
+                  const [px, pz] = ARC_SLOTS[i]
+                  return (
+                    <PedestalCard
+                      key={portal.slug}
+                      position={[px, 0, pz]}
+                      index={i}
+                      propKind="appliance"
+                      showCard={isCurrent}
+                      portal={portal}
+                      onSelectPortal={onSelectPortal}
+                      isDark={isDark}
+                    />
+                  )
+                })
+              : validProducts.map((product, i) => {
+                  const [px, pz] = ARC_SLOTS[i] || [0, 0]
+                  return (
+                    <PedestalCard
+                      key={product.id}
+                      position={[px, 0, pz]}
+                      index={i}
+                      propKind={zone.propKind}
+                      showCard={isCurrent}
+                      product={product}
+                      onSelectProduct={onSelectProduct}
+                      isDark={isDark}
+                    />
+                  )
+                })}
+          </group>
+        )
+      })}
     </>
   )
 }
 
-// ─── Main Export ──────────────────────────────────────────────────────────────
+// ─── Main Desktop Architectural 3D Showroom Component ─────────────────────────
 
-export default function ScrollShowroom(props: ShowroomProps) {
+export default function ScrollShowroom({
+  fashion,
+  furniture,
+  electronics,
+  essentials,
+}: ShowroomProps) {
+  const router = useRouter()
+  const { resolvedTheme } = useTheme()
+  const isDark = resolvedTheme === 'dark'
+
+  const zones: ZoneConfig[] = useMemo(
+    () => [
+      {
+        id: 'living',
+        title: 'Living Room Lounge',
+        subtitle: 'Teak Sofas, Bouclé Chairs & Accent Tables',
+        wingZ: 0,
+        camZ: 8.2,
+        catalogHref: '/products?room=living-room',
+        propKind: 'living',
+        products: fashion,
+      },
+      {
+        id: 'bedroom',
+        title: 'Bedroom Sanctuary',
+        subtitle: 'Platform Beds & Double Wardrobes',
+        wingZ: -20,
+        camZ: -11.8,
+        catalogHref: '/products?room=bedroom',
+        propKind: 'bedroom',
+        products: furniture,
+      },
+      {
+        id: 'dining',
+        title: 'Dining & Home Office',
+        subtitle: 'Solid Walnut Tables & Ergonomic Seating',
+        wingZ: -40,
+        camZ: -31.8,
+        catalogHref: '/products?room=dining-room',
+        propKind: 'dining',
+        products: essentials,
+      },
+      {
+        id: 'appliances',
+        title: 'Smart Home Appliances',
+        subtitle: '4K TVs, Cooling & Laundry Essentials',
+        wingZ: -60,
+        camZ: -51.8,
+        catalogHref: '/products?category=televisions',
+        propKind: 'appliance',
+        products: electronics,
+      },
+    ],
+    [fashion, furniture, essentials, electronics]
+  )
+
+  const [activeZoneIdx, setActiveZoneIdx] = useState(0)
+  const activeZoneRef = useRef(0)
   const [selected, setSelected] = useState<Product | null>(null)
+  const targetCamZ = useRef(zones[0].camZ)
+  const snapTimerRef = useRef<NodeJS.Timeout | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
 
+  const jumpToZone = (idx: number) => {
+    const clamped = Math.max(0, Math.min(zones.length - 1, idx))
+    activeZoneRef.current = clamped
+    setActiveZoneIdx(clamped)
+    targetCamZ.current = zones[clamped].camZ
+  }
+
+  useEffect(() => {
+    const el = containerRef.current
+    if (!el) return
+
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+
+      // Normalize Windows precision trackpad & mouse wheel deltas and ignore sub-pixel noise
+      const rawDelta = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaY
+      if (Math.abs(rawDelta) < 1.5) return
+      const clampedDelta = Math.sign(rawDelta) * Math.min(Math.abs(rawDelta), 55)
+
+      const nextZ = THREE.MathUtils.clamp(
+        targetCamZ.current - clampedDelta * 0.016,
+        zones[zones.length - 1].camZ,
+        zones[0].camZ
+      )
+      targetCamZ.current = nextZ
+
+      let closestIdx = 0
+      let minDist = Infinity
+      for (let i = 0; i < zones.length; i++) {
+        const d = Math.abs(zones[i].camZ - nextZ)
+        if (d < minDist) {
+          minDist = d
+          closestIdx = i
+        }
+      }
+
+      if (closestIdx !== activeZoneRef.current) {
+        activeZoneRef.current = closestIdx
+        setActiveZoneIdx(closestIdx)
+      }
+
+      // Magnetic settle cleanly onto the nearest gallery wing after trackpad momentum ends
+      if (snapTimerRef.current) clearTimeout(snapTimerRef.current)
+      snapTimerRef.current = setTimeout(() => {
+        targetCamZ.current = zones[activeZoneRef.current].camZ
+      }, 260)
+    }
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowUp' || e.key === 'ArrowRight') {
+        const next = Math.min(zones.length - 1, activeZoneRef.current + 1)
+        activeZoneRef.current = next
+        setActiveZoneIdx(next)
+        targetCamZ.current = zones[next].camZ
+      } else if (e.key === 'ArrowDown' || e.key === 'ArrowLeft') {
+        const prev = Math.max(0, activeZoneRef.current - 1)
+        activeZoneRef.current = prev
+        setActiveZoneIdx(prev)
+        targetCamZ.current = zones[prev].camZ
+      }
+    }
+
+    el.addEventListener('wheel', onWheel, { passive: false })
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      el.removeEventListener('wheel', onWheel)
+      window.removeEventListener('keydown', onKeyDown)
+      if (snapTimerRef.current) clearTimeout(snapTimerRef.current)
+    }
+  }, [zones])
+
+  const activeZone = zones[activeZoneIdx]
+
   return (
-    <div ref={containerRef} className="relative h-[100dvh] w-full bg-black overflow-hidden select-none">
-      <div className="absolute inset-0">
-        
-        {/* Layer 1: CSS background images */}
-        <BgLayer />
+    <div
+      ref={containerRef}
+      className="relative h-[calc(100dvh-6.25rem)] min-h-[540px] w-full bg-background overflow-hidden select-none overscroll-none"
+    >
+      <Canvas
+        dpr={[1, 1.5]}
+        camera={{ position: [0, 2.05, zones[0].camZ], fov: 50, near: 0.1, far: 90 }}
+        gl={{ antialias: true, powerPreference: 'high-performance' }}
+      >
+        <Suspense fallback={null}>
+          <GalleryScene
+            zones={zones}
+            activeZoneIdx={activeZoneIdx}
+            targetCamZ={targetCamZ}
+            onSelectProduct={(p) => setSelected(p)}
+            onSelectPortal={(slug) => router.push(`/products?category=${slug}`)}
+            isDark={isDark}
+          />
+          <Preload all />
+        </Suspense>
+      </Canvas>
 
-        {/* Layer 2: 3D canvas */}
-        <div className="absolute inset-0">
-          <Canvas
-            shadows={false}
-            dpr={[1, 1.5]}
-            camera={{ position: [0, CAM_Y, CAM_Z_START], fov: 55, near: 0.1, far: 100 }}
-            gl={{ antialias: true, alpha: true }}
-          >
-            <Suspense fallback={null}>
-              <ScrollControls pages={TOTAL_PAGES} damping={0.2}>
-                <Scene {...props} onSelect={setSelected} />
-              </ScrollControls>
-              <Preload all />
-            </Suspense>
-          </Canvas>
+      {/* Top Architectural Zone Navigation Bar */}
+      <div className="pointer-events-none absolute top-4 inset-x-0 z-30 flex justify-center px-4">
+        <div className="pointer-events-auto inline-flex items-center gap-1.5 p-1.5 rounded-full bg-card/92 backdrop-blur-xl border border-border shadow-lg">
+          {zones.map((z, idx) => (
+            <button
+              key={z.id}
+              type="button"
+              onClick={() => jumpToZone(idx)}
+              className={`btn-press px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
+                idx === activeZoneIdx
+                  ? 'bg-primary text-primary-foreground shadow-xs'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-secondary/70'
+              }`}
+            >
+              {idx + 1}. {z.title}
+            </button>
+          ))}
         </div>
-
-        {/* Layer 3: Scroll hint */}
-        <div className="absolute bottom-8 left-1/2 -translate-x-1/2 z-30 pointer-events-none flex flex-col items-center gap-2 opacity-80">
-          <p className="text-white text-[10px] font-black tracking-[0.25em] uppercase drop-shadow-lg">Scroll to Walk Forward</p>
-          <div className="w-5 h-8 border-2 border-white/70 rounded-full flex justify-center pt-1.5">
-            <div className="w-0.5 h-1.5 bg-white rounded-full animate-bounce" />
-          </div>
-        </div>
-
-        {/* Layer 4: Product detail panel */}
-        {selected && (
-          <div className="absolute inset-y-0 right-0 z-50 pointer-events-auto">
-            <VirtualShowroomPanel product={selected} onClose={() => setSelected(null)} />
-          </div>
-        )}
       </div>
+
+      {/* Bottom Controls HUD (Positioned clear of bottom-left corner devtools badge & bottom-right Winder AI) */}
+      <div className="pointer-events-none absolute bottom-5 inset-x-0 z-30 px-16 flex items-center justify-center sm:justify-between gap-4">
+        <div className="pointer-events-auto hidden sm:flex rounded-2xl bg-card/92 backdrop-blur-xl border border-border px-4 py-2.5 shadow-md items-center gap-3">
+          <div>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-walnut dark:text-champagne">
+              Wing {activeZoneIdx + 1} of {zones.length}
+            </p>
+            <p className="text-xs font-semibold text-foreground">{activeZone.title}</p>
+          </div>
+          <a
+            href={activeZone.catalogHref}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-secondary hover:bg-secondary/80 text-[11px] font-semibold text-foreground transition-colors"
+          >
+            Open Shelf <ArrowRight className="h-3 w-3" />
+          </a>
+        </div>
+
+        <div className="pointer-events-auto flex items-center gap-2 rounded-full bg-card/92 backdrop-blur-xl border border-border px-3 py-1.5 shadow-md">
+          <button
+            type="button"
+            disabled={activeZoneIdx === 0}
+            onClick={() => jumpToZone(activeZoneIdx - 1)}
+            aria-label="Previous showroom wing"
+            className="h-8 w-8 rounded-full hover:bg-secondary flex items-center justify-center disabled:opacity-35 cursor-pointer"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <span className="text-[11px] font-medium text-muted-foreground px-1">
+            Scroll or select wing
+          </span>
+          <button
+            type="button"
+            disabled={activeZoneIdx === zones.length - 1}
+            onClick={() => jumpToZone(activeZoneIdx + 1)}
+            aria-label="Next showroom wing"
+            className="h-8 w-8 rounded-full hover:bg-secondary flex items-center justify-center disabled:opacity-35 cursor-pointer"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="hidden xl:block w-40" aria-hidden="true" />
+      </div>
+
+      {/* Product Detail Drawer */}
+      {selected && (
+        <div className="absolute inset-y-0 right-0 z-50 pointer-events-auto">
+          <VirtualShowroomPanel product={selected} onClose={() => setSelected(null)} />
+        </div>
+      )}
     </div>
   )
 }

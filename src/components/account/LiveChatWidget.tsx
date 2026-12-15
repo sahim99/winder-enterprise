@@ -14,6 +14,7 @@ import {
 import { usePathname } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { useCartStore } from '@/store/cart'
+import { useUiStore } from '@/store/ui'
 import { formatPrice } from '@/lib/utils'
 import { toast } from 'sonner'
 import { FuturisticAiLogo } from '@/components/chat/FuturisticAiLogo'
@@ -68,19 +69,23 @@ export function LiveChatWidget({ profile, userId }: { profile: Profile | null; u
   const [isLoading, setIsLoading] = useState(false)
   const [unreadCount, setUnreadCount] = useState(0)
   const messagesEndRef = useRef<HTMLDivElement>(null)
+  const bottomNavVisible = useUiStore((s) => s.bottomNavVisible)
 
   const isHiddenRoute =
     pathname?.startsWith('/admin') || pathname === '/login' || pathname === '/register'
 
   useEffect(() => {
-    setGuestId(getOrCreateGuestId())
-    const storedName = typeof window !== 'undefined' ? localStorage.getItem('winder_customer_name') : null
-    if (profile?.name) setGuestName(profile.name)
-    else if (storedName) setGuestName(storedName)
+    const t = setTimeout(() => {
+      setGuestId(getOrCreateGuestId())
+      const storedName = typeof window !== 'undefined' ? localStorage.getItem('winder_customer_name') : null
+      if (profile?.name) setGuestName(profile.name)
+      else if (storedName) setGuestName(storedName)
 
-    const storedPhone = typeof window !== 'undefined' ? localStorage.getItem('winder_customer_phone') : null
-    if (profile?.phone) setPhone(profile.phone)
-    else if (storedPhone) setPhone(storedPhone)
+      const storedPhone = typeof window !== 'undefined' ? localStorage.getItem('winder_customer_phone') : null
+      if (profile?.phone) setPhone(profile.phone)
+      else if (storedPhone) setPhone(storedPhone)
+    }, 0)
+    return () => clearTimeout(t)
   }, [profile])
 
   const fetchHistory = async (markRead: boolean) => {
@@ -114,17 +119,26 @@ export function LiveChatWidget({ profile, userId }: { profile: Profile | null; u
 
   useEffect(() => {
     if (isHiddenRoute || (!userId && !guestId)) return
-    fetchHistory(isOpen)
-    if (!isOpen) return
+    const init = setTimeout(() => fetchHistory(isOpen), 0)
+    if (!isOpen) return () => clearTimeout(init)
     const interval = setInterval(() => fetchHistory(true), 8000)
-    return () => clearInterval(interval)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    return () => {
+      clearTimeout(init)
+      clearInterval(interval)
+    }
   }, [isOpen, userId, guestId, isHiddenRoute])
 
   useEffect(() => {
     const handleOpen = () => setIsOpen(true)
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsOpen(false)
+    }
     window.addEventListener('open-winder-chat', handleOpen)
-    return () => window.removeEventListener('open-winder-chat', handleOpen)
+    window.addEventListener('keydown', handleKey)
+    return () => {
+      window.removeEventListener('open-winder-chat', handleOpen)
+      window.removeEventListener('keydown', handleKey)
+    }
   }, [])
 
   useEffect(() => {
@@ -276,59 +290,69 @@ export function LiveChatWidget({ profile, userId }: { profile: Profile | null; u
 
   return (
     <>
-      {/* Desktop Futuristic Floating AI Launcher (Visible on all non-admin/auth pages) */}
-      <div className="hidden md:block fixed bottom-6 right-6 z-50">
+      {/* Refined Floating AI Capsule (Exclusively floating at bottom-right; coordinated above MobileBottomNav on mobile) */}
+      <div
+        className={`fixed right-4 md:right-6 z-40 transition-all duration-300 ${
+          bottomNavVisible ? 'bottom-24 md:bottom-6' : 'bottom-4 md:bottom-6'
+        }`}
+      >
         <button
           type="button"
           onClick={() => setIsOpen(true)}
           aria-label="Open Winder AI Assistant"
-          className="group relative flex items-center gap-3 pl-2 pr-4 py-2 rounded-full bg-zinc-950/90 dark:bg-zinc-950/95 backdrop-blur-2xl border border-emerald-400/25 hover:border-cyan-400/60 shadow-[0_14px_40px_rgba(0,0,0,0.35),0_0_24px_rgba(16,185,129,0.2)] hover:shadow-[0_18px_48px_rgba(6,182,212,0.35)] text-white transition-all duration-300 hover:-translate-y-0.5 active:scale-95 cursor-pointer"
+          className="btn-press group relative flex items-center gap-2.5 pl-2 pr-4 py-1.5 rounded-full bg-[#20231E]/95 backdrop-blur-xl border border-[#D5B98C]/35 hover:border-[#D5B98C]/70 shadow-[0_12px_32px_rgba(32,35,30,0.28),0_0_20px_rgba(213,185,140,0.16)] text-[#F7F5F0] transition-[transform,border-color,box-shadow] duration-250 hover:-translate-y-0.5 cursor-pointer"
         >
-          <FuturisticAiLogo size="md" active={isOpen} />
+          <FuturisticAiLogo size="sm" active={isOpen} />
           <div className="text-left pr-0.5">
             <div className="flex items-center gap-1.5">
-              <span className="text-xs font-extrabold tracking-wide bg-gradient-to-r from-emerald-300 via-cyan-200 to-amber-200 bg-clip-text text-transparent">
+              <span className="text-xs font-semibold tracking-wide text-[#F7F5F0]">
                 Winder AI
               </span>
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400" />
-              </span>
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
             </div>
-            <p className="text-[10px] font-medium text-zinc-400 leading-tight">
-              {aiPaused ? 'Owner Connected' : 'Smart Assistant'}
+            <p className="text-[10px] font-medium text-[#C8C3B8] leading-tight">
+              {aiPaused ? 'Owner Connected' : 'Concierge'}
             </p>
           </div>
         </button>
         {unreadCount > 0 && !isOpen && (
-          <span className="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[11px] font-bold h-6 min-w-[24px] flex items-center justify-center px-1.5 rounded-full shadow-lg border-2 border-background">
+          <span className="absolute -top-1.5 -right-1.5 bg-red-600 text-white text-[11px] font-bold h-6 min-w-[24px] flex items-center justify-center px-1.5 rounded-full shadow-lg border-2 border-background tabular-nums">
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}
       </div>
 
-      {/* Chat Drawer (Desktop corner card / Mobile fullscreen sheet from Top Navbar) */}
+      {/* Chat Drawer (Desktop corner card / Mobile fullscreen sheet) */}
       {isOpen && (
-        <div className="fixed inset-0 sm:inset-auto sm:bottom-6 sm:right-6 z-[70] w-full sm:w-[400px] h-[100dvh] sm:h-[620px] sm:max-h-[calc(100vh-4rem)] flex flex-col bg-card sm:rounded-3xl shadow-2xl border-t sm:border border-border/60 overflow-hidden animate-in slide-in-from-bottom-6 duration-200">
+        <div
+          style={{
+            transformOrigin: 'bottom right',
+            transitionTimingFunction: 'cubic-bezier(0.23, 1, 0.32, 1)',
+          }}
+          className="fixed inset-0 sm:inset-auto sm:bottom-6 sm:right-6 z-[70] w-full sm:w-[400px] h-[100dvh] sm:h-[620px] sm:max-h-[calc(100vh-4rem)] flex flex-col bg-card sm:rounded-3xl shadow-2xl border-t sm:border border-border overflow-hidden animate-in fade-in zoom-in-95 slide-in-from-bottom-4 duration-250"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Winder AI Assistant"
+        >
           {/* Header */}
-          <div className="bg-gradient-to-r from-zinc-950 via-slate-900 to-zinc-900 p-4 flex items-center justify-between text-white shrink-0 border-b border-white/10">
+          <div className="bg-gradient-to-r from-[#20231E] via-[#2B3324] to-[#343E2C] p-4 flex items-center justify-between text-[#F7F5F0] shrink-0 border-b border-white/10">
             <div className="flex items-center gap-3 min-w-0">
               <div className="relative shrink-0">
                 {aiPaused ? (
-                  <div className="w-10 h-10 rounded-full bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center">
-                    <UserCheck className="h-5 w-5 text-emerald-400" />
+                  <div className="w-10 h-10 rounded-full bg-[#D5B98C]/15 border border-[#D5B98C]/40 flex items-center justify-center">
+                    <UserCheck className="h-5 w-5 text-[#D5B98C]" />
                   </div>
                 ) : (
                   <FuturisticAiLogo size="md" active />
                 )}
-                <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-emerald-500 border-2 border-zinc-950 rounded-full z-20" />
+                <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-emerald-500 border-2 border-[#20231E] rounded-full z-20" />
               </div>
               <div className="min-w-0">
-                <h3 className="font-bold text-sm truncate flex items-center gap-1.5">
-                  {aiPaused ? 'Winder Shop Owner' : 'Winder AI Assistant'}
+                <h3 className="font-semibold text-sm truncate flex items-center gap-1.5">
+                  {aiPaused ? 'Winder Shop Owner' : 'Winder AI Concierge'}
                 </h3>
-                <p className="text-[10px] text-zinc-400 truncate">
-                  {aiPaused ? 'Human support active • Saved in inbox' : 'Instant catalog, order & GST help'}
+                <p className="text-[10px] text-[#C8C3B8] truncate">
+                  {aiPaused ? 'Human support active • Saved in inbox' : 'Catalog, room styling, orders & GST'}
                 </p>
               </div>
             </div>
@@ -447,32 +471,29 @@ export function LiveChatWidget({ profile, userId }: { profile: Profile | null; u
                   <div key={msg.id} className="space-y-2">
                     <div className={`flex ${isCustomer ? 'justify-end' : 'justify-start'}`}>
                       <div
-                        className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 ${
-                          isCustomer
-                            ? 'bg-primary text-primary-foreground rounded-tr-sm'
-                            : isAdminMsg
+                        className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 ${isCustomer
+                          ? 'bg-primary text-primary-foreground rounded-tr-sm'
+                          : isAdminMsg
                             ? 'bg-emerald-600 text-white rounded-tl-sm shadow-xs'
                             : 'bg-card border border-border/60 text-foreground rounded-tl-sm shadow-xs'
-                        }`}
+                          }`}
                       >
                         {!isCustomer && (
                           <p
-                            className={`text-[9px] font-bold uppercase tracking-wider mb-1 ${
-                              isAdminMsg ? 'text-emerald-100' : 'text-primary'
-                            }`}
+                            className={`text-[9px] font-bold uppercase tracking-wider mb-1 ${isAdminMsg ? 'text-emerald-100' : 'text-primary'
+                              }`}
                           >
                             {isAdminMsg ? 'Shop Owner' : 'Winder AI'}
                           </p>
                         )}
                         <p className="text-[13px] leading-relaxed whitespace-pre-wrap">{msg.message}</p>
                         <span
-                          className={`text-[9px] mt-1 block ${
-                            isCustomer
-                              ? 'text-primary-foreground/70 text-right'
-                              : isAdminMsg
+                          className={`text-[9px] mt-1 block ${isCustomer
+                            ? 'text-primary-foreground/70 text-right'
+                            : isAdminMsg
                               ? 'text-emerald-100/80'
                               : 'text-muted-foreground'
-                          }`}
+                            }`}
                         >
                           {new Date(msg.created_at).toLocaleTimeString([], {
                             hour: '2-digit',

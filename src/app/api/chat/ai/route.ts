@@ -89,26 +89,26 @@ export async function POST(request: NextRequest) {
         .single(),
       !forceEscalate
         ? supabase
-            .from('shop_gst_settings')
-            .select('shop_name, address, city, state, phone, whatsapp_number, email, tax_inclusive')
-            .eq('id', 1)
-            .single()
+          .from('shop_gst_settings')
+          .select('shop_name, address, city, state, phone, whatsapp_number, email, tax_inclusive')
+          .eq('id', 1)
+          .single()
         : Promise.resolve({ data: null }),
       !forceEscalate
         ? supabase
-            .from('products')
-            .select('id, name, slug, price, stock, description, images, hsn_code, gst_rate, categories(name, slug)')
-            .eq('is_published', true)
-            .order('created_at', { ascending: false })
-            .limit(60)
+          .from('products')
+          .select('id, name, slug, price, stock, description, images, hsn_code, gst_rate, categories(name, slug)')
+          .eq('is_published', true)
+          .order('created_at', { ascending: false })
+          .limit(60)
         : Promise.resolve({ data: [] as any[] }),
       !forceEscalate && user
         ? supabase
-            .from('orders')
-            .select('id, invoice_no, status, total, created_at, city, state')
-            .eq('user_id', user.id)
-            .order('created_at', { ascending: false })
-            .limit(5)
+          .from('orders')
+          .select('id, invoice_no, status, total, created_at, city, state')
+          .eq('user_id', user.id)
+          .order('created_at', { ascending: false })
+          .limit(5)
         : Promise.resolve({ data: [] as any[] }),
     ])
 
@@ -225,9 +225,9 @@ export async function POST(request: NextRequest) {
     const matchedProducts =
       keywords.length > 0
         ? catalog.filter((p) => {
-            const hay = `${p.name} ${p.description || ''} ${p.categories?.name || ''}`.toLowerCase()
-            return keywords.some((kw) => hay.includes(kw))
-          })
+          const hay = `${p.name} ${p.description || ''} ${p.categories?.name || ''}`.toLowerCase()
+          return keywords.some((kw) => hay.includes(kw))
+        })
         : catalog.slice(0, 8)
 
     const contextProducts = (matchedProducts.length > 0 ? matchedProducts : catalog).slice(0, 12)
@@ -242,14 +242,14 @@ export async function POST(request: NextRequest) {
     const ordersText =
       userOrders && userOrders.length > 0
         ? userOrders
-            .map(
-              (o: any) =>
-                `Invoice:${o.invoice_no || o.id.slice(0, 8)} | Status:${o.status} | Total:₹${o.total} | Date:${o.created_at}`
-            )
-            .join('\n')
+          .map(
+            (o: any) =>
+              `Invoice:${o.invoice_no || o.id.slice(0, 8)} | Status:${o.status} | Total:₹${o.total} | Date:${o.created_at}`
+          )
+          .join('\n')
         : user
-        ? 'No orders placed yet.'
-        : 'Visitor is not logged in (guest).'
+          ? 'No orders placed yet.'
+          : 'Visitor is not logged in (guest).'
 
     const systemPrompt = `
 You are "Winder AI", the official shopping & support assistant for ${shop?.shop_name || 'Winder Enterprise'} (Jangipur, Murshidabad, West Bengal).
