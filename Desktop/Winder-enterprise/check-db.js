@@ -1,8 +1,12 @@
 const { createClient } = require('@supabase/supabase-js');
-const fs = require('fs');
 
-const url = 'https://nmzkohrohnxuwsjfmgjt.supabase.co';
-const key = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im5temtvaHJvaG54dXdzamZtZ2p0Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc3OTg1NzU0MSwiZXhwIjoyMDk1NDMzNTQxfQ.Vt1ARNERfVlcIdQ3THqd3TrC25lxO-ifiBeroW2nlA0';
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
+const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+if (!url || !key) {
+  console.error('Set SUPABASE_URL (or NEXT_PUBLIC_SUPABASE_URL) and SUPABASE_SERVICE_ROLE_KEY in your private environment before running check-db.js.');
+  process.exit(1);
+}
 
 const supabase = createClient(url, key);
 
